@@ -386,10 +386,10 @@
 
 </main>
 
-<footer>
+<>
     AI Video Studio © 2026
 </footer>
-
+footer
 <script>
 
     function generateVideo() {
@@ -462,6 +462,7 @@ turnstileToken: turnstileResponse
     aiPlan.style.display = "block";
             
             document.getElementById("validateVideoButton").style.display = "block";
+            connectSimulatedJob(prompt);
         } else {
             statusTitle.textContent = "AI Plan Error";
 statusText.textContent = data.error || "We couldn't prepare your AI production plan. Please try again.";
@@ -474,6 +475,57 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
     console.error("AI plan request failed:", error);
 });
 }
+    async function connectSimulatedJob(prompt) {
+    const statusText = document.getElementById("statusText");
+
+    try {
+        statusText.textContent = "Creating simulated job...";
+
+        const createResponse = await fetch(
+            "https://old-mountain-daf9.vamshikumar685.workers.dev/create-job",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ prompt: prompt })
+            }
+        );
+
+        const createData = await createResponse.json();
+
+        if (!createResponse.ok || !createData.ok || !createData.job?.id) {
+            throw new Error(createData.error || "Could not create simulated job.");
+        }
+
+        const jobId = createData.job.id;
+
+        statusText.textContent = "Checking simulated job status...";
+
+        const statusResponse = await fetch(
+            "https://old-mountain-daf9.vamshikumar685.workers.dev/job-status?id=" +
+            encodeURIComponent(jobId)
+        );
+
+        const statusData = await statusResponse.json();
+
+        if (!statusResponse.ok || !statusData.ok) {
+            throw new Error(statusData.error || "Could not check job status.");
+        }
+
+        statusText.textContent =
+            "Simulated Job ID: " + statusData.job.id +
+            " | Status: " + statusData.job.status +
+            " | No video generated. No credits used.";
+
+    } catch (error) {
+        statusText.textContent =
+            "AI plan ready, but simulated job status could not be checked: " +
+            error.message;
+
+        console.error("Simulated job error:", error);
+    }
+    }
 function addImage() {
     document.getElementById("imageInput").click();
 }
