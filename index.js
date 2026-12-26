@@ -151,12 +151,6 @@ export default {
             { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        } catch {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
@@ -904,12 +898,6 @@ Keep the answer practical for a future video-generation engine.
         let body;
         try {
           body = JSON.parse(rawBody);
-        } catch {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
         } catch {
           return new Response(
             JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
