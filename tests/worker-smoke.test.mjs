@@ -149,6 +149,32 @@ test("AI plan route rejects unsupported settings before AI call", async () => {
   assert.equal(aiCalls, 0);
 });
 
+test("AI plan route rejects invalid prompt and settings before Turnstile request", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => {
+    outboundCalls++;
+    return turnstileOK();
+  });
+  const cases = [
+    { prompt: "   ", turnstileToken: "test-token" },
+    { prompt: "A valid prompt", style: "not-supported", turnstileToken: "test-token" }
+  ];
+
+  for (const body of cases) {
+    const response = await worker.fetch(request("/generate", {
+      method: "POST",
+      origin: allowedOrigin,
+      body
+    }), {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      AI: { run: async () => { throw new Error("AI must not run"); } }
+    });
+    assert.equal(response.status, 400);
+  }
+
+  assert.equal(outboundCalls, 0);
+});
+
 test("AI plan route reports missing AI binding without throwing", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
