@@ -243,7 +243,7 @@ test("AI plan route applies a bounded completion-token limit", async () => {
     TURNSTILE_SECRET_KEY: "test-secret",
     AI: { run: async (_model, options) => {
       receivedOptions = options;
-      return { response: "A concise production plan." };
+      return { response: "1. Video concept: A cinematic product story.\n2. Scene description: A subject moves through a carefully lit environment.\n3. Camera movement: Slow tracking shot with a gentle push-in.\n4. Visual style: Rich contrast and natural textures.\n5. Voice direction: Clear, warm narration.\n6. Music direction: Subtle cinematic score.\n7. Sound effects: Restrained environmental details.\n8. Final generation prompt: Create a polished cinematic sequence with coherent motion and lighting." };
     } }
   });
   assert.equal(response.status, 200);
