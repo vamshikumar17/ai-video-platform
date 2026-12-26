@@ -43,6 +43,9 @@ jobs:
           PY
           node --check /tmp/frontend-inline.js
 
+      - name: Run mocked Worker runtime smoke tests
+        run: node --test tests/worker-smoke.test.mjs
+
       - name: Check Wrangler JSONC configuration
         run: |
           python3 - <<'PY'
