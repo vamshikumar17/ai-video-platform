@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { randomUUID, webcrypto } from "node:crypto";
+
+const source = (await readFile("index.js", "utf8"))
+  .replace(/^export default\s*\{/, "const worker = {")
+  + "\nglobalThis.__worker = worker;";
+
+function makeWorker(fetchMock = async () => {
+  throw new Error("Unexpected outbound request in test");
+}) {
+  const sandbox = {
+    Request,
+    Response,
+    URL,
+    URLSearchParams,
+    crypto: webcrypto,
+    fetch: fetchMock,
+    console: { log() {}, warn() {}, error() {} }
+  };
+  vm.runInNewContext(source, sandbox, { timeout: 1000 });
+  return sandbox.__worker;
+}
+
+function request(path, { method = "GET", origin, body, headers = {} } = {}) {
+  const requestHeaders = new Headers(headers);
+  if (origin) requestHeaders.set("Origin", origin);
+  if (body !== undefined) requestHeaders.set("Content-Type", "application/json");
+  return new Request("https://worker.test" + path, {
+    method,
+    headers: requestHeaders,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+const allowedOrigin = "https://vamshikumar17.github.io";
+const turnstileOK = async () => new Response(JSON.stringify({
+  success: true,
+  hostname: "vamshikumar17.github.io"
+}), { status: 200 });
+
+test("health route returns healthy response and CORS for the website", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/health", { origin: allowedOrigin }), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), allowedOrigin);
+  assert.equal((await response.json()).ok, true);
+});
+
+test("unapproved browser origin is rejected", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/health", { origin: "https://example.com" }), {});
+  assert.equal(response.status, 403);
+});
+
+test("video generation remains disabled without explicit environment flag", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/generate-video", {
+    method: "POST",
+    body: { testGeneration: true, prompt: "safe test" },
+    headers: { "X-Video-Test-Secret": "test-secret" }
+  }), { VIDEO_TEST_SECRET: "test-secret", CLOUDFLARE_VIDEO_GENERATION_ENABLED: "false" });
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /disabled/i);
+});
+
+test("AI plan route rejects missing Turnstile token before AI call", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A sunset over the sea" }
+  }), { TURNSTILE_SECRET_KEY: "test-secret", AI: { run: async () => { throw new Error("AI must not run"); } } });
+  assert.equal(response.status, 403);
+});
+
+test("simulated job is written to KV and can be read back", async () => {
+  const values = new Map();
+  const kv = {
+    async put(key, value) { values.set(key, value); },
+    async get(key) { return values.has(key) ? JSON.parse(values.get(key)) : null; }
+  };
+  const worker = makeWorker(turnstileOK);
+  const created = await worker.fetch(request("/create-job", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A harmless simulated job", turnstileToken: "one-time-test-token" }
+  }), { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
+  assert.equal(created.status, 202);
+  const createdData = await created.json();
+  assert.equal(createdData.ok, true);
+  assert.equal(createdData.job.generation, false);
+  assert.match(createdData.job.message, /No video was generated/);
+
+  const status = await worker.fetch(request("/job-status?id=" + encodeURIComponent(createdData.job.id), {
+    origin: allowedOrigin
+  }), { JOBS_KV: kv });
+  assert.equal(status.status, 200);
+  const statusData = await status.json();
+  assert.equal(statusData.job.id, createdData.job.id);
+  assert.equal(statusData.job.status, "queued");
+});
+
+test("job creation rejects failed Turnstile verification and does not write KV", async () => {
+  let writes = 0;
+  const worker = makeWorker(async () => new Response(JSON.stringify({
+    success: false, hostname: "vamshikumar17.github.io"
+  }), { status: 200 }));
+  const response = await worker.fetch(request("/create-job", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "Do not create", turnstileToken: "invalid-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    JOBS_KV: { async put() { writes++; } }
+  });
+  assert.equal(response.status, 403);
+  assert.equal(writes, 0);
+});
+
+test("real Magic Hour generation remains disabled", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/magic-hour-generate", {
+    method: "POST",
+    body: { prompt: "test" },
+    headers: { "X-Video-Test-Secret": "test-secret" }
+  }), {
+    VIDEO_TEST_SECRET: "test-secret",
+    MAGIC_HOUR_API_KEY: "mock-key",
+    MAGIC_HOUR_GENERATION_ENABLED: "false"
+  });
+  assert.notEqual(response.status, 200);
+  assert.equal(response.status, 403);
+});
