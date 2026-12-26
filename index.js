@@ -16,6 +16,51 @@ export default {
         "Content-Type, X-Video-Test-Secret"
     };
 
+    // Read incrementally so oversized and chunked requests are rejected
+    // before the complete payload is buffered in memory.
+    async function readRequestBodyLimited(request, maxBytes) {
+      const declared = request.headers.get("Content-Length");
+      if (declared !== null) {
+        const length = Number(declared);
+        if (!Number.isSafeInteger(length) || length < 0) {
+          return { ok: false, status: 400, error: "Invalid Content-Length header." };
+        }
+        if (length > maxBytes) {
+          return { ok: false, status: 413, error: "Request body is too large." };
+        }
+      }
+      if (!request.body) return { ok: true, text: "" };
+      const reader = request.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          totalBytes += part.value.byteLength;
+          if (totalBytes > maxBytes) {
+            try { await reader.cancel("Request body exceeds size limit."); } catch {}
+            return { ok: false, status: 413, error: "Request body is too large." };
+          }
+          chunks.push(part.value);
+        }
+      } catch {
+        try { await reader.cancel(); } catch {}
+        return { ok: false, status: 400, error: "Request body could not be read." };
+      }
+      const bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      try {
+        return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+      } catch {
+        return { ok: false, status: 400, error: "Request body must be valid UTF-8." };
+      }
+    }
+
     // Reject browser requests from unapproved origins.
     if (!originAllowed) {
       return new Response(
@@ -121,28 +166,14 @@ export default {
           );
         }
 
-        let rawBody;
-        try {
-          const declaredLength = Number(request.headers.get("Content-Length") || 0);
-          if (declaredLength > 16384) {
-            return new Response(
-              JSON.stringify({ ok: false, error: "Request body is too large." }),
-              { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-            );
-          }
-          rawBody = await request.text();
-        } catch {
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
           return new Response(
-            JSON.stringify({ ok: false, error: "Request body could not be read." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        if (rawBody.length > 16384) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body is too large." }),
-            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
+        const rawBody = bodyRead.text;
         let body;
         try {
           body = JSON.parse(rawBody);
@@ -269,23 +300,14 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   request.method === "POST"
 ) {
       try {
-        let rawBody;
-        try {
-          rawBody = await request.text();
-        } catch {
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
           return new Response(
-            JSON.stringify({ ok: false, error: "Request body could not be read." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        // 16 KiB character cap bounds JSON parsing and protects this AI route.
-        if (rawBody.length > 16384) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body is too large." }),
-            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
-
+        const rawBody = bodyRead.text;
         let body;
         try {
           body = JSON.parse(rawBody);
@@ -637,21 +659,14 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        let rawBody;
-        try {
-          rawBody = await request.text();
-        } catch {
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
           return new Response(
-            JSON.stringify({ ok: false, error: "Request body could not be read." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        if (rawBody.length > 16384) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body is too large." }),
-            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
+        const rawBody = bodyRead.text;
         let body;
         try {
           body = JSON.parse(rawBody);
@@ -874,28 +889,14 @@ Keep the answer practical for a future video-generation engine.
           );
         }
         
-        let rawBody;
-        try {
-          const declaredLength = Number(request.headers.get("Content-Length") || 0);
-          if (declaredLength > 16384) {
-            return new Response(
-              JSON.stringify({ ok: false, error: "Request body is too large." }),
-              { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-            );
-          }
-          rawBody = await request.text();
-        } catch {
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
           return new Response(
-            JSON.stringify({ ok: false, error: "Request body could not be read." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        if (rawBody.length > 16384) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body is too large." }),
-            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
+        const rawBody = bodyRead.text;
         let body;
         try {
           body = JSON.parse(rawBody);
@@ -1136,21 +1137,14 @@ Keep the answer practical for a future video-generation engine.
       request.method === "POST"
     ) {
       try {
-        let rawBody;
-        try {
-          rawBody = await request.text();
-        } catch {
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
           return new Response(
-            JSON.stringify({ ok: false, error: "Request body could not be read." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        if (rawBody.length > 16384) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Request body is too large." }),
-            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
+        const rawBody = bodyRead.text;
         let body;
         try {
           body = JSON.parse(rawBody);
