@@ -73,6 +73,58 @@ test("video generation remains disabled without explicit environment flag", asyn
   assert.match((await response.json()).error, /disabled/i);
 });
 
+test("AI plan route rejects malformed JSON before verification or AI call", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(new Request("https://worker.test/generate", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: "{not-json"
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 400);
+});
+
+test("AI plan route rejects unsupported settings before AI call", async () => {
+  let aiCalls = 0;
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: {
+      prompt: "A sunset over the sea",
+      style: "unknown-style",
+      turnstileToken: "valid-test-token"
+    }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => { aiCalls++; return { response: "unexpected" }; } }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(aiCalls, 0);
+});
+
+test("AI plan route reports missing AI binding without throwing", async () => {
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A sunset over the sea", turnstileToken: "valid-test-token" }
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 503);
+});
+
+test("AI plan route rejects empty AI response", async () => {
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A sunset over the sea", turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => ({}) }
+  });
+  assert.equal(response.status, 502);
+});
+
 test("AI plan route rejects missing Turnstile token before AI call", async () => {
   const worker = makeWorker();
   const response = await worker.fetch(request("/generate", {
