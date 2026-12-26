@@ -864,19 +864,43 @@ if (verification.hostname !== "vamshikumar17.github.io") {
 
         // This is a simulated job only.
         // It does not generate a video or call any paid API.
+        // Fail closed if the KV binding is unavailable: never claim a job was saved.
+        if (!env.JOBS_KV) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job storage is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const jobId = crypto.randomUUID();
+        const job = {
+          id: jobId,
+          status: "queued",
+          prompt,
+          generation: false,
+          createdAt: new Date().toISOString(),
+          message: "Simulated job created. No video was generated and no credits were used."
+        };
+
+        await env.JOBS_KV.put(
+          `job:${jobId}`,
+          JSON.stringify(job),
+          { expirationTtl: 86400 }
+        );
 
         return new Response(
           JSON.stringify({
             ok: true,
-            job: {
-              id: jobId,
-              status: "queued",
-              prompt: prompt,
-              generation: false,
-              message:
-                "Simulated job created. No video was generated and no credits were used."
-            }
+            job
           }),
           {
             status: 202,
@@ -902,6 +926,97 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         );
       }
     }
+    // =========================================================
+    // SIMULATED JOB STATUS — READS KV ONLY; NO VIDEO GENERATION
+    // =========================================================
+
+    if (
+      url.pathname === "/job-status" &&
+      request.method === "GET"
+    ) {
+      try {
+        if (!env.JOBS_KV) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job storage is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const jobId = String(url.searchParams.get("id") || "").trim();
+
+        if (!jobId || jobId.length > 64 || !/^[0-9a-f-]{36}$/i.test(jobId)) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "A valid job ID is required."
+            }),
+            {
+              status: 400,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const job = await env.JOBS_KV.get(`job:${jobId}`, "json");
+
+        if (!job) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job not found or expired."
+            }),
+            {
+              status: 404,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            job
+          }),
+          {
+            headers: {
+              "Content-Type": "application/json",
+              ...corsHeaders
+            }
+          }
+        );
+      } catch (error) {
+        console.error("Job status lookup failed:", error);
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "Could not retrieve job status."
+          }),
+          {
+            status: 500,
+            headers: {
+              "Content-Type": "application/json",
+              ...corsHeaders
+            }
+          }
+        );
+      }
+    }
+
     // =========================================================
     // DEFAULT RESPONSE
     // =========================================================
