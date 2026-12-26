@@ -10,6 +10,7 @@ export default {
         ? { "Access-Control-Allow-Origin": requestOrigin }
         : {}),
       "Vary": "Origin",
+      "Cache-Control": "no-store",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
         "Content-Type, X-Video-Test-Secret"
