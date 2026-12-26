@@ -515,13 +515,15 @@ Keep the answer practical for a future video-generation engine.
               {
                 role: "system",
                 content:
-                  "You are a professional AI video director. Create clear, useful production plans for video generation."
+                  "You are a professional AI video director. Create concise, useful production plans for video generation. Follow the requested eight sections and avoid unnecessary elaboration."
               },
               {
                 role: "user",
                 content: aiPrompt
               }
-            ]
+            ],
+            // Bound generated output to limit inference usage and response size.
+            max_completion_tokens: 512
           }
         );
 
