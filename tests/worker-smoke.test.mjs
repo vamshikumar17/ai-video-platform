@@ -221,6 +221,19 @@ test("AI plan route applies a bounded completion-token limit", async () => {
   assert.equal(receivedOptions.max_tokens, 512);
 });
 
+test("AI plan route rejects oversized model output", async () => {
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A short product video", turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => ({ response: "x".repeat(12001) }) }
+  });
+  assert.equal(response.status, 502);
+});
+
 test("AI plan route rejects empty AI response", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
