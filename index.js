@@ -1,15 +1,35 @@
 export default {
   async fetch(request, env) {
+    const allowedOrigins = new Set([
+      "https://vamshikumar17.github.io"
+    ]);
+    const requestOrigin = request.headers.get("Origin");
+    const originAllowed = !requestOrigin || allowedOrigins.has(requestOrigin);
     const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
+      ...(requestOrigin && originAllowed
+        ? { "Access-Control-Allow-Origin": requestOrigin }
+        : {}),
+      "Vary": "Origin",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
         "Content-Type, X-Video-Test-Secret"
     };
 
+    // Reject browser requests from unapproved origins.
+    if (!originAllowed) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Origin not allowed." }),
+        {
+          status: 403,
+          headers: { "Content-Type": "application/json", "Vary": "Origin" }
+        }
+      );
+    }
+
     // CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, {
+        status: 204,
         headers: corsHeaders
       });
     }
@@ -181,8 +201,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "Video generation failed.",
-            details: error.message
+            error: "Video generation failed."
           }),
           {
             status: 500,
@@ -380,8 +399,7 @@ Keep the answer practical for a future video-generation engine.
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "AI generation failed.",
-            details: error.message
+            error: "AI generation failed."
           }),
           {
             status: 500,
@@ -701,8 +719,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           JSON.stringify({
             ok: false,
             error:
-              "Magic Hour request failed.",
-            details: error.message
+              "Magic Hour request failed."
           }),
           {
             status: 500,
@@ -821,8 +838,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           JSON.stringify({
             ok: false,
             error:
-              "Magic Hour status request failed.",
-            details: error.message
+              "Magic Hour status request failed."
           }),
           {
             status: 500,
