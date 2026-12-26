@@ -232,6 +232,7 @@
 >
 <img
     id="imagePreview"
+    alt="Selected image preview"
     style="
         display: none;
         width: 100%;
@@ -242,6 +243,7 @@
         border: 1px solid #303747;
     "
 >
+<p id="imageStatus" role="status" aria-live="polite" style="display:none; margin-top:8px; color:#c8cedc; font-size:13px;"></p>
         <select id="videoStyle" class="tool">
     <option value="">🎨 Choose Video Style</option>
     <option value="cinematic">🎬 Cinematic</option>
@@ -593,27 +595,45 @@ function addImage() {
     document.getElementById("imageInput").click();
 }
 
+document.getElementById("imagePreview").addEventListener("error", () => {
+    if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+        imagePreviewUrl = null;
+    }
+    const preview = document.getElementById("imagePreview");
+    preview.removeAttribute("src");
+    preview.style.display = "none";
+    const imageStatus = document.getElementById("imageStatus");
+    imageStatus.textContent = "This image could not be previewed. Please choose another image.";
+    imageStatus.style.display = "block";
+});
+
 let imagePreviewUrl = null;
 
 function handleImage(event) {
     const file = event.target.files && event.target.files[0];
     const preview = document.getElementById("imagePreview");
+    const imageStatus = document.getElementById("imageStatus");
 
-    if (imagePreviewUrl) {
-        URL.revokeObjectURL(imagePreviewUrl);
-        imagePreviewUrl = null;
-    }
-
-    if (!file) {
+    const clearPreview = () => {
+        if (imagePreviewUrl) {
+            URL.revokeObjectURL(imagePreviewUrl);
+            imagePreviewUrl = null;
+        }
         preview.removeAttribute("src");
         preview.style.display = "none";
-        return;
-    }
+    };
+
+    clearPreview();
+    imageStatus.textContent = "";
+    imageStatus.style.display = "none";
+
+    if (!file) return;
 
     if (!file.type || !file.type.startsWith("image/")) {
         event.target.value = "";
-        preview.removeAttribute("src");
-        preview.style.display = "none";
+        imageStatus.textContent = "Unsupported file. Please choose an image.";
+        imageStatus.style.display = "block";
         alert("Please choose a valid image file.");
         return;
     }
@@ -621,16 +641,13 @@ function handleImage(event) {
     const maxImageBytes = 5 * 1024 * 1024;
     if (file.size > maxImageBytes) {
         event.target.value = "";
-        preview.removeAttribute("src");
-        preview.style.display = "none";
-        alert("Please choose an image smaller than 5 MB.");
+        imageStatus.textContent = "Image too large. Please choose an image 5 MB or smaller.";
+        imageStatus.style.display = "block";
+        alert("Image too large. Please choose an image 5 MB or smaller.");
         return;
     }
 
-    imagePreviewUrl = URL.createObjectURL(file);
-    preview.src = imagePreviewUrl;
-    preview.style.display = "block";
-}
+    imagePrevie...
 function refreshTurnstileForValidation() {
     if (typeof turnstile === "undefined") {
         alert("Security verification is unavailable. Please refresh the page.");
