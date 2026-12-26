@@ -16,6 +16,9 @@ function makeWorker(fetchMock = async () => {
     Response,
     URL,
     URLSearchParams,
+    TextDecoder,
+    TextEncoder,
+    ReadableStream,
     crypto: webcrypto,
     fetch: fetchMock,
     console: { log() {}, warn() {}, error() {} }
@@ -428,4 +431,71 @@ test("API responses are not cacheable, including rejected-origin responses", asy
     JOBS_KV: { async get() { return null; } }
   });
   assert.equal(missingJob.headers.get("Cache-Control"), "no-store");
+});
+
+test("streaming body limit rejects oversized chunked bodies without Content-Length", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => { outboundCalls++; return turnstileOK(); });
+  const oversized = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"prompt":"' + "x".repeat(9000) + '"}'));
+      controller.enqueue(new TextEncoder().encode("x".repeat(9000)));
+      controller.close();
+    }
+  });
+  const response = await worker.fetch(new Request("https://worker.test/create-job", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: oversized,
+    duplex: "half"
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    JOBS_KV: { async put() { throw new Error("KV must not be written"); } }
+  });
+  assert.equal(response.status, 413);
+  assert.equal(outboundCalls, 0);
+});
+
+test("streaming body limit counts UTF-8 bytes rather than JavaScript characters", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => { outboundCalls++; return turnstileOK(); });
+  const payload = new TextEncoder().encode(JSON.stringify({
+    prompt: "😀".repeat(5000),
+    turnstileToken: "test-token"
+  }));
+  assert.ok(payload.byteLength > 16384);
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(payload.slice(0, 8000));
+      controller.enqueue(payload.slice(8000));
+      controller.close();
+    }
+  });
+  const response = await worker.fetch(new Request("https://worker.test/generate", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: stream,
+    duplex: "half"
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 413);
+  assert.equal(outboundCalls, 0);
+});
+
+test("streaming body reader rejects invalid UTF-8 safely", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => { outboundCalls++; return turnstileOK(); });
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([0x7b, 0x22, 0x70, 0x72, 0x6f, 0x6d, 0x70, 0x74, 0x22, 0x3a, 0xff, 0x7d]));
+      controller.close();
+    }
+  });
+  const response = await worker.fetch(new Request("https://worker.test/create-job", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: stream,
+    duplex: "half"
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 400);
+  assert.equal(outboundCalls, 0);
 });
