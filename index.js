@@ -246,8 +246,17 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   request.method === "POST"
 ) {
       try {
-        const declaredLength = Number(request.headers.get("Content-Length") || 0);
-        if (declaredLength > 16384) {
+        let rawBody;
+        try {
+          rawBody = await request.text();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body could not be read." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        // 16 KiB character cap bounds JSON parsing and protects this AI route.
+        if (rawBody.length > 16384) {
           return new Response(
             JSON.stringify({ ok: false, error: "Request body is too large." }),
             { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
@@ -256,7 +265,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
 
         let body;
         try {
-          body = await request.json();
+          body = JSON.parse(rawBody);
         } catch {
           return new Response(
             JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
