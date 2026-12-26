@@ -515,7 +515,7 @@ Keep the answer practical for a future video-generation engine.
               {
                 role: "system",
                 content:
-                  "You are a professional AI video director. Create concise, useful production plans for video generation. Follow the requested eight sections and avoid unnecessary elaboration."
+                  "You are a professional AI video director. Produce a useful, specific production plan, not a confirmation sentence or placeholder. Return all eight sections with these exact headings: 1. Video concept; 2. Scene description; 3. Camera movement; 4. Visual style; 5. Voice direction; 6. Music direction; 7. Sound effects; 8. Final generation prompt. Tailor every section to the user's prompt and selected settings. If a detail is unspecified, make a reasonable creative choice and label it. Do not claim that a video, image, voice, or audio has been generated."
               },
               {
                 role: "user",
@@ -541,9 +541,9 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        if (!planText) {
+        if (!planText || planText.length < 200 || /^AI generated the video plan\\.?$/i.test(planText)) {
           return new Response(
-            JSON.stringify({ ok: false, error: "AI returned an empty or unsupported response." }),
+            JSON.stringify({ ok: false, error: "AI returned an incomplete production plan. Please try again." }),
             {
               status: 502,
               headers: { "Content-Type": "application/json", ...corsHeaders }
