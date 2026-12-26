@@ -288,6 +288,13 @@
     data-expired-callback="onTurnstileExpired"
     style="margin: 15px 0;"
 ></div>
+<div
+    class="cf-turnstile"
+    data-sitekey="0x4AAAAAAFNUpfqy5h1Ovor6"
+    data-callback="onJobTurnstileSuccess"
+    data-expired-callback="onJobTurnstileExpired"
+    style="display: none; margin: 15px 0;"
+></div>
 <button class="generate" onclick="generateVideo()">
     ✨ Generate AI Plan
 </button>
@@ -478,6 +485,21 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
     const statusText = document.getElementById("statusText");
 
     try {
+        statusText.textContent = "Complete the second security check to save the simulated job.";
+
+        const jobToken = await new Promise((resolve, reject) => {
+            const widget = document.querySelectorAll(".cf-turnstile")[1];
+            if (!widget || typeof turnstile === "undefined") {
+                reject(new Error("Job security verification is unavailable."));
+                return;
+            }
+
+            jobTokenResolver = resolve;
+            jobTokenRejecter = reject;
+            widget.style.display = "block";
+            turnstile.reset(widget);
+        });
+
         statusText.textContent = "Creating simulated job...";
 
         const createResponse = await fetch(
@@ -487,7 +509,10 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 headers: {
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify({ prompt: prompt })
+                body: JSON.stringify({
+                    prompt: prompt,
+                    turnstileToken: jobToken
+                })
             }
         );
 
@@ -543,6 +568,26 @@ function handleImage(event) {
 }
 let turnstileTokenValue = "";
 let validationWaitingForToken = false;
+let jobTokenResolver = null;
+let jobTokenRejecter = null;
+
+function onJobTurnstileSuccess(token) {
+    if (jobTokenResolver) {
+        const resolve = jobTokenResolver;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        resolve(token);
+    }
+}
+
+function onJobTurnstileExpired() {
+    if (jobTokenRejecter) {
+        const reject = jobTokenRejecter;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        reject(new Error("Security check expired. Please generate the AI plan again."));
+    }
+}
 function onTurnstileSuccess(token) {
     turnstileTokenValue = token;
 
