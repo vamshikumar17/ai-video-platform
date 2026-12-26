@@ -1281,14 +1281,6 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const providedSecret = String(url.searchParams.get("key") || "").trim();
-        if (!providedSecret || providedSecret !== env.JOB_STATUS_SECRET) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Unauthorized job status request." }),
-            { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
-
         const job = await env.JOBS_KV.get(`job:${jobId}`, "json");
 
         if (!job) {
