@@ -203,6 +203,24 @@ test("AI plan route reports missing AI binding without throwing", async () => {
   assert.equal(response.status, 503);
 });
 
+test("AI plan route applies a bounded completion-token limit", async () => {
+  let receivedOptions;
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A short product video", turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async (_model, options) => {
+      receivedOptions = options;
+      return { response: "A concise production plan." };
+    } }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(receivedOptions.max_completion_tokens, 512);
+});
+
 test("AI plan route rejects empty AI response", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
