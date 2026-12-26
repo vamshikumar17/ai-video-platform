@@ -247,7 +247,7 @@ test("AI plan route applies a bounded completion-token limit", async () => {
     } }
   });
   assert.equal(response.status, 200);
-  assert.equal(receivedOptions.max_tokens, 512);
+  assert.equal(receivedOptions.max_completion_tokens, 512);
 });
 
 test("AI plan route rejects oversized model output", async () => {
