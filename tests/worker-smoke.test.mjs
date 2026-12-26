@@ -263,6 +263,20 @@ test("AI plan route rejects oversized model output", async () => {
   assert.equal(response.status, 502);
 });
 
+test("AI plan route rejects a placeholder instead of reporting a completed plan", async () => {
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "A cinematic walking scene", turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => ({ response: "AI generated the video plan." }) }
+  });
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /incomplete production plan/i);
+});
+
 test("AI plan route rejects empty AI response", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
@@ -299,6 +313,14 @@ test("AI plan route rejects prompts over 1500 characters before AI call", async 
   });
   assert.equal(response.status, 400);
   assert.equal(aiCalls, 0);
+});
+
+test("frontend provides an accessible image-size error and preview failure handling", async () => {
+  const html = await readFile("index.html", "utf8");
+  assert.match(html, /id="imageStatus"[^>]*aria-live="polite"/);
+  assert.match(html, /file\.size > maxImageBytes/);
+  assert.match(html, /Image too large\. Please choose an image 5 MB or smaller\./);
+  assert.match(html, /imagePreview[\s\S]*?addEventListener\("error"/);
 });
 
 test("simulated job is written to KV and can be read back", async () => {
