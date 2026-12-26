@@ -523,7 +523,7 @@ Keep the answer practical for a future video-generation engine.
               }
             ],
             // Bound generated output to limit inference usage and response size.
-            max_completion_tokens: 512
+            max_tokens: 512
           }
         );
 
