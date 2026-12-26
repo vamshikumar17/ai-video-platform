@@ -263,6 +263,36 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
           );
         }
 
+        // Reject invalid inputs before contacting Turnstile or Workers AI.
+        const earlyPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        if (!earlyPrompt || earlyPrompt.length > 1500) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Prompt must contain 1–1500 characters." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        const earlySettings = {
+          style: String(body.style || "default"),
+          voice: String(body.voice || "default"),
+          music: String(body.music || "default"),
+          sound: String(body.sound || "default"),
+          duration: String(body.duration || "default")
+        };
+        const earlyAllowed = {
+          style: ["default", "cinematic", "cartoon", "anime", "realistic", "3d"],
+          voice: ["default", "male", "female", "child"],
+          music: ["default", "cinematic", "happy", "emotional", "adventure", "calm"],
+          sound: ["default", "none", "nature", "city", "action", "magic", "funny"],
+          duration: ["default", "5", "10", "15", "30"]
+        };
+        if (Object.keys(earlySettings).some(key => !earlyAllowed[key].includes(earlySettings[key]))) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "One or more video settings are invalid." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
         const turnstileToken =
           String(body.turnstileToken || "").trim();
 
