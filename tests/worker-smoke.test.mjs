@@ -46,7 +46,11 @@ test("health route returns healthy response and CORS for the website", async () 
   const response = await worker.fetch(request("/health", { origin: allowedOrigin }), {});
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), allowedOrigin);
-  assert.equal((await response.json()).ok, true);
+  const data = await response.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.service, "ai-video-backend");
+  assert.equal(data.aiBindingConfigured, true);
+  assert.equal(data.jobStorageConfigured, true);
 });
 
 test("unapproved browser origin is rejected", async () => {
