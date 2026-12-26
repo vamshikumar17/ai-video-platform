@@ -531,6 +531,16 @@ Keep the answer practical for a future video-generation engine.
           ? aiResponse.response.trim()
           : "";
 
+        if (planText.length > 12000) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "AI response exceeded the allowed size." }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            }
+          );
+        }
+
         if (!planText) {
           return new Response(
             JSON.stringify({ ok: false, error: "AI returned an empty or unsupported response." }),
