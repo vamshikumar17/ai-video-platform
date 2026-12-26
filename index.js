@@ -156,11 +156,11 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const prompt =
           String(body.prompt || "").trim();
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
-              error: "Prompt is required."
+              error: "Prompt must contain 1–1500 characters."
             }),
             {
               status: 400,
@@ -229,6 +229,22 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const turnstileToken =
           String(body.turnstileToken || "").trim();
 
+        if (!env.TURNSTILE_SECRET_KEY) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         if (!turnstileToken) {
           return new Response(
             JSON.stringify({
@@ -260,10 +276,29 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
           }
         );
 
+        if (!turnstileResponse.ok) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification service is unavailable."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const turnstileResult =
           await turnstileResponse.json();
 
-        if (!turnstileResult.success) {
+        if (
+          !turnstileResult.success ||
+          turnstileResult.hostname !== "vamshikumar17.github.io"
+        ) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -278,6 +313,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
             }
           );
         }
+
         const prompt =
           String(body.prompt || "").trim();
 
