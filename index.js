@@ -120,7 +120,21 @@ export default {
           );
         }
 
-        const body = await request.json();
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 // SAFETY LOCK: Cloudflare video generation is disabled by default.
 if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   return new Response(
@@ -541,7 +555,21 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const body = await request.json();
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         const prompt = String(body.prompt || "").trim();
         const token = String(body.turnstileToken || "").trim();
 
@@ -749,7 +777,21 @@ Keep the answer practical for a future video-generation engine.
           );
         }
         
-        const body = await request.json();
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const prompt =
           String(body.prompt || "").trim();
@@ -975,7 +1017,21 @@ Keep the answer practical for a future video-generation engine.
       request.method === "POST"
     ) {
       try {
-        const body = await request.json();
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         const prompt = String(body.prompt || "").trim();
         const turnstileToken = String(body.turnstileToken || "").trim();
 
