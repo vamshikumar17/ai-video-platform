@@ -154,6 +154,13 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
           );
         }
 
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request body is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
         const prompt =
           String(body.prompt || "").trim();
 
@@ -391,6 +398,22 @@ Return:
 Keep the answer practical for a future video-generation engine.
 `;
 
+        if (!env.AI || typeof env.AI.run !== "function") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "AI service is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const aiResponse = await env.AI.run(
           "@cf/google/gemma-4-26b-a4b-it",
           {
@@ -408,13 +431,25 @@ Keep the answer practical for a future video-generation engine.
           }
         );
 
+        const planText = typeof aiResponse?.response === "string"
+          ? aiResponse.response.trim()
+          : "";
+
+        if (!planText) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "AI returned an empty or unsupported response." }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            }
+          );
+        }
+
         return new Response(
           JSON.stringify({
             ok: true,
             status: "ai-generated",
-            message:
-              aiResponse.response ||
-              "AI generated the video plan.",
+            message: planText,
             settings: {
               style,
               voice,
