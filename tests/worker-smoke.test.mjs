@@ -43,7 +43,10 @@ const turnstileOK = async () => new Response(JSON.stringify({
 
 test("health route returns healthy response and CORS for the website", async () => {
   const worker = makeWorker();
-  const response = await worker.fetch(request("/health", { origin: allowedOrigin }), {});
+  const response = await worker.fetch(request("/health", { origin: allowedOrigin }), {
+    AI: { run: async () => ({ response: "mock" }) },
+    JOBS_KV: { async get() { return null; }, async put() {} }
+  });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), allowedOrigin);
   const data = await response.json();
