@@ -565,6 +565,7 @@ function onTurnstileSuccess(token) {
 
 function onTurnstileExpired() {
     turnstileTokenValue = "";
+    validationWaitingForToken = false;
     if (jobTokenRejecter) {
         const reject = jobTokenRejecter;
         jobTokenResolver = null;
@@ -577,6 +578,7 @@ function onTurnstileExpired() {
 
 function onTurnstileError() {
     turnstileTokenValue = "";
+    validationWaitingForToken = false;
     if (jobTokenRejecter) {
         const reject = jobTokenRejecter;
         jobTokenResolver = null;
@@ -648,6 +650,8 @@ async function createActualVideo() {
     );
 
     if (!confirmed) {
+        turnstileTokenValue = "";
+        if (typeof turnstile !== "undefined") turnstile.reset();
         return;
     }
 
@@ -664,6 +668,8 @@ async function createActualVideo() {
     }
 
     const turnstileToken = turnstileTokenValue;
+    // Consume the single-use token locally so it cannot be reused after this attempt.
+    turnstileTokenValue = "";
 
 if (!turnstileToken) {
     alert("Please complete the security check again before validating.");
