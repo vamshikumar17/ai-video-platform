@@ -286,6 +286,7 @@
     data-sitekey="0x4AAAAAAFNUpfqy5h1Ovor6"
     data-callback="onTurnstileSuccess"
     data-expired-callback="onTurnstileExpired"
+    data-error-callback="onTurnstileError"
     style="margin: 15px 0;"
 ></div>
 <button class="generate" onclick="generateVideo()">
@@ -391,156 +392,199 @@
 </footer>
 <script>
 
-    function generateVideo() {
+let generationInProgress = false;
+let jobTokenResolver = null;
+let jobTokenRejecter = null;
+let jobTokenTimeout = null;
+let turnstileTokenValue = "";
+let validationWaitingForToken = false;
 
-    const prompt = document
-        .getElementById("prompt")
-        .value
-        .trim();
+async function generateVideo() {
+    if (generationInProgress) return;
 
-    const style = document.getElementById("videoStyle").value;
-const voice = document.getElementById("voiceStyle").value;
-        const music = document.getElementById("musicStyle").value;
-        const sound = document.getElementById("soundStyle").value;
-const duration = document.getElementById("videoDuration").value;
-const imageInput = document.getElementById("imageInput");
-const hasImage = imageInput.files.length > 0;
+    const prompt = document.getElementById("prompt").value.trim();
+    const imageInput = document.getElementById("imageInput");
     const status = document.getElementById("generationStatus");
     const statusTitle = document.getElementById("statusTitle");
     const statusText = document.getElementById("statusText");
+    const generateButton = document.querySelector('button[onclick="generateVideo()"]');
 
-    if (prompt === "") {
-
+    if (!prompt) {
         alert("Please describe the video you want to create.");
-
         return;
     }
-const turnstileResponse = turnstile.getResponse();
+    if (prompt.length > 1500) {
+        alert("Please keep your prompt within 1500 characters.");
+        return;
+    }
+    if (typeof turnstile === "undefined") {
+        alert("Security verification is unavailable. Please refresh the page.");
+        return;
+    }
 
-if (!turnstileResponse) {
-    alert("Please complete the security check.");
-    return;
-}
+    const token = turnstile.getResponse();
+    if (!token) {
+        alert("Please complete the security check.");
+        return;
+    }
+
+    generationInProgress = true;
+    if (generateButton) generateButton.disabled = true;
     status.style.display = "block";
-document.getElementById("aiPlan").style.display = "none";
-document.getElementById("validateVideoButton").style.display = "none";
-document.getElementById("createVideoButton").style.display = "none";
     statusTitle.textContent = "Preparing your AI production plan...";
-    statusText.textContent =
-    "Style: " + (style || "Default") +
-" | Voice: " + (voice || "Default") +
-" | Music: " + (music || "Default") +   " | Sound Effects: " + (sound || "Default") +
-" | Duration: " + (duration || "Default") +
-" | Image: " + (hasImage ? "Added" : "Not added") +
-    ". Your AI production plan is being prepared.";
+    statusText.textContent = "Sending your request securely...";
+    document.getElementById("aiPlan").style.display = "none";
+    document.getElementById("validateVideoButton").style.display = "none";
+    document.getElementById("createVideoButton").style.display = "none";
 
-    fetch("https://old-mountain-daf9.vamshikumar685.workers.dev/generate", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            prompt: prompt,
-            style: style,
-            voice: voice,
-            music: music,
-            sound: sound,
-            duration: duration,
-            hasImage: hasImage,
-turnstileToken: turnstileResponse
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.ok) {
-    statusTitle.textContent = "AI Production Plan Ready ✨";
-    statusText.textContent = "Your AI director has prepared the video plan.";
-
-    const aiPlan = document.getElementById("aiPlan");
-    aiPlan.textContent = data.message;
-    aiPlan.style.display = "block";
-            
-            document.getElementById("validateVideoButton").style.display = "block";
-            connectSimulatedJob(prompt);
-        } else {
-            statusTitle.textContent = "AI Plan Error";
-statusText.textContent = data.error || "We couldn't prepare your AI production plan. Please try again.";
-        }
-    })
-    .catch(error => {
-    statusTitle.textContent = "Connection Error";
-    statusText.textContent =
-        "We couldn't connect to the AI service. Please check your internet connection and try again.";
-    console.error("AI plan request failed:", error);
-});
-}
-    async function connectSimulatedJob(prompt) {
-    const statusText = document.getElementById("statusText");
+    const payload = {
+        prompt,
+        style: document.getElementById("videoStyle").value,
+        voice: document.getElementById("voiceStyle").value,
+        music: document.getElementById("musicStyle").value,
+        sound: document.getElementById("soundStyle").value,
+        duration: document.getElementById("videoDuration").value,
+        hasImage: Boolean(imageInput && imageInput.files.length),
+        turnstileToken: token
+    };
 
     try {
-        statusText.textContent = "Complete the second security check to save the simulated job.";
-
-        const jobToken = await new Promise((resolve, reject) => {
-            if (typeof turnstile === "undefined") {
-                reject(new Error("Job security verification is unavailable."));
-                return;
-            }
-
-            jobTokenResolver = resolve;
-            jobTokenRejecter = reject;
-            turnstile.reset();
-        });
-
-        statusText.textContent = "Creating simulated job...";
-
-        const createResponse = await fetch(
-            "https://old-mountain-daf9.vamshikumar685.workers.dev/create-job",
+        const response = await fetch(
+            "https://old-mountain-daf9.vamshikumar685.workers.dev/generate",
             {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    prompt: prompt,
-                    turnstileToken: jobToken
-                })
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
             }
         );
-
-        const createData = await createResponse.json();
-
-        if (!createResponse.ok || !createData.ok || !createData.job?.id) {
-            throw new Error(createData.error || "Could not create simulated job.");
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) {
+            throw new Error(data.error || "The AI plan request failed.");
         }
 
-        const jobId = createData.job.id;
+        statusTitle.textContent = "AI Production Plan Ready ✨";
+        statusText.textContent = "Preparing a simulated job. No video will be generated.";
+        const aiPlan = document.getElementById("aiPlan");
+        aiPlan.textContent = typeof data.message === "string" ? data.message : "AI plan prepared.";
+        aiPlan.style.display = "block";
 
-        statusText.textContent = "Checking simulated job status...";
-
-        const statusResponse = await fetch(
-            "https://old-mountain-daf9.vamshikumar685.workers.dev/job-status?id=" +
-            encodeURIComponent(jobId)
-        );
-
-        const statusData = await statusResponse.json();
-
-        if (!statusResponse.ok || !statusData.ok) {
-            throw new Error(statusData.error || "Could not check job status.");
-        }
-
-        statusText.textContent =
-            "Simulated Job ID: " + statusData.job.id +
-            " | Status: " + statusData.job.status +
-            " | No video generated. No credits used.";
-
+        await connectSimulatedJob(prompt);
+        document.getElementById("validateVideoButton").style.display = "block";
     } catch (error) {
-        statusText.textContent =
-            "AI plan ready, but simulated job status could not be checked: " +
-            error.message;
+        statusTitle.textContent = "Request Could Not Be Completed";
+        statusText.textContent = error && error.message
+            ? error.message
+            : "Please check your connection and try again.";
+        console.error("AI plan workflow failed:", error);
+    } finally {
+        generationInProgress = false;
+        if (generateButton) generateButton.disabled = false;
+    }
+}
 
-        console.error("Simulated job error:", error);
+async function connectSimulatedJob(prompt) {
+    const statusText = document.getElementById("statusText");
+    if (jobTokenResolver) {
+        throw new Error("A security verification is already in progress. Please try again.");
     }
+    if (typeof turnstile === "undefined") {
+        throw new Error("Job security verification is unavailable. Please refresh the page.");
     }
+
+    statusText.textContent = "Complete the refreshed security check to save the simulated job.";
+    const jobToken = await new Promise((resolve, reject) => {
+        jobTokenResolver = resolve;
+        jobTokenRejecter = reject;
+        jobTokenTimeout = setTimeout(() => {
+            if (jobTokenRejecter) {
+                const rejectPending = jobTokenRejecter;
+                jobTokenResolver = null;
+                jobTokenRejecter = null;
+                jobTokenTimeout = null;
+                rejectPending(new Error("Security verification timed out. Please try again."));
+            }
+        }, 120000);
+        try {
+            turnstile.reset();
+        } catch (error) {
+            clearTimeout(jobTokenTimeout);
+            jobTokenTimeout = null;
+            jobTokenResolver = null;
+            jobTokenRejecter = null;
+            reject(new Error("Could not refresh the security check. Please reload the page."));
+        }
+    });
+
+    statusText.textContent = "Creating simulated job...";
+    const createResponse = await fetch(
+        "https://old-mountain-daf9.vamshikumar685.workers.dev/create-job",
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt, turnstileToken: jobToken })
+        }
+    );
+    const createData = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok || !createData.ok || !createData.job || !createData.job.id) {
+        throw new Error(createData.error || "Could not create the simulated job.");
+    }
+
+    statusText.textContent = "Checking simulated job status...";
+    const statusResponse = await fetch(
+        "https://old-mountain-daf9.vamshikumar685.workers.dev/job-status?id=" +
+        encodeURIComponent(createData.job.id)
+    );
+    const statusData = await statusResponse.json().catch(() => ({}));
+    if (!statusResponse.ok || !statusData.ok || !statusData.job) {
+        throw new Error(statusData.error || "Could not check simulated job status.");
+    }
+    statusText.textContent =
+        "Simulated Job ID: " + statusData.job.id +
+        " | Status: " + statusData.job.status +
+        " | No video generated. No credits used.";
+}
+
+function onTurnstileSuccess(token) {
+    if (jobTokenResolver) {
+        const resolve = jobTokenResolver;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        if (jobTokenTimeout) clearTimeout(jobTokenTimeout);
+        jobTokenTimeout = null;
+        resolve(token);
+        return;
+    }
+    turnstileTokenValue = token;
+    if (validationWaitingForToken) {
+        validationWaitingForToken = false;
+        createActualVideo();
+    }
+}
+
+function onTurnstileExpired() {
+    turnstileTokenValue = "";
+    if (jobTokenRejecter) {
+        const reject = jobTokenRejecter;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        if (jobTokenTimeout) clearTimeout(jobTokenTimeout);
+        jobTokenTimeout = null;
+        reject(new Error("Security check expired. Please complete it again."));
+    }
+}
+
+function onTurnstileError() {
+    turnstileTokenValue = "";
+    if (jobTokenRejecter) {
+        const reject = jobTokenRejecter;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        if (jobTokenTimeout) clearTimeout(jobTokenTimeout);
+        jobTokenTimeout = null;
+        reject(new Error("Security verification failed to load. Please retry."));
+    }
+}
+
 function addImage() {
     document.getElementById("imageInput").click();
 }
