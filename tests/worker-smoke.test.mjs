@@ -193,6 +193,35 @@ test("AI plan route rejects oversized request bodies before verification or AI",
   assert.equal(outboundCalls, 0);
 });
 
+test("job creation rejects oversized request bodies before Turnstile or KV", async () => {
+  let outboundCalls = 0;
+  let writes = 0;
+  const worker = makeWorker(async () => { outboundCalls++; return turnstileOK(); });
+  const response = await worker.fetch(new Request("https://worker.test/create-job", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(17000), turnstileToken: "test-token" })
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    JOBS_KV: { async put() { writes++; } }
+  });
+  assert.equal(response.status, 413);
+  assert.equal(outboundCalls, 0);
+  assert.equal(writes, 0);
+});
+
+test("video validation rejects oversized request bodies before Turnstile", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => { outboundCalls++; return turnstileOK(); });
+  const response = await worker.fetch(new Request("https://worker.test/create-video-check", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(17000), turnstileToken: "test-token" })
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 413);
+  assert.equal(outboundCalls, 0);
+});
+
 test("AI plan route reports missing AI binding without throwing", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
