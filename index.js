@@ -1163,10 +1163,10 @@ Keep the answer practical for a future video-generation engine.
         }
 
         const jobId = crypto.randomUUID();
+        // Store only operational metadata; do not retain the user's prompt in KV.
         const job = {
           id: jobId,
           status: "queued",
-          prompt,
           generation: false,
           createdAt: new Date().toISOString(),
           message: "Simulated job created. No video was generated and no credits were used."
