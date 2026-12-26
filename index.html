@@ -288,13 +288,6 @@
     data-expired-callback="onTurnstileExpired"
     style="margin: 15px 0;"
 ></div>
-<div
-    class="cf-turnstile"
-    data-sitekey="0x4AAAAAAFNUpfqy5h1Ovor6"
-    data-callback="onJobTurnstileSuccess"
-    data-expired-callback="onJobTurnstileExpired"
-    style="display: none; margin: 15px 0;"
-></div>
 <button class="generate" onclick="generateVideo()">
     ✨ Generate AI Plan
 </button>
@@ -488,16 +481,14 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
         statusText.textContent = "Complete the second security check to save the simulated job.";
 
         const jobToken = await new Promise((resolve, reject) => {
-            const widget = document.querySelectorAll(".cf-turnstile")[1];
-            if (!widget || typeof turnstile === "undefined") {
+            if (typeof turnstile === "undefined") {
                 reject(new Error("Job security verification is unavailable."));
                 return;
             }
 
             jobTokenResolver = resolve;
             jobTokenRejecter = reject;
-            widget.style.display = "block";
-            turnstile.reset(widget);
+            turnstile.reset();
         });
 
         statusText.textContent = "Creating simulated job...";
@@ -571,24 +562,15 @@ let validationWaitingForToken = false;
 let jobTokenResolver = null;
 let jobTokenRejecter = null;
 
-function onJobTurnstileSuccess(token) {
+function onTurnstileSuccess(token) {
     if (jobTokenResolver) {
         const resolve = jobTokenResolver;
         jobTokenResolver = null;
         jobTokenRejecter = null;
         resolve(token);
+        return;
     }
-}
 
-function onJobTurnstileExpired() {
-    if (jobTokenRejecter) {
-        const reject = jobTokenRejecter;
-        jobTokenResolver = null;
-        jobTokenRejecter = null;
-        reject(new Error("Security check expired. Please generate the AI plan again."));
-    }
-}
-function onTurnstileSuccess(token) {
     turnstileTokenValue = token;
 
     if (validationWaitingForToken) {
@@ -599,7 +581,14 @@ function onTurnstileSuccess(token) {
 
 function onTurnstileExpired() {
     turnstileTokenValue = "";
+    if (jobTokenRejecter) {
+        const reject = jobTokenRejecter;
+        jobTokenResolver = null;
+        jobTokenRejecter = null;
+        reject(new Error("Security check expired. Please try again."));
     }
+}
+
     function refreshTurnstileForValidation() {
     if (typeof turnstile === "undefined") {
         alert("Security verification is unavailable. Please refresh the page.");
