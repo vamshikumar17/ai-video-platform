@@ -175,6 +175,24 @@ test("AI plan route rejects invalid prompt and settings before Turnstile request
   assert.equal(outboundCalls, 0);
 });
 
+test("AI plan route rejects oversized request bodies before verification or AI", async () => {
+  let outboundCalls = 0;
+  const worker = makeWorker(async () => {
+    outboundCalls++;
+    return turnstileOK();
+  });
+  const response = await worker.fetch(new Request("https://worker.test/generate", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(17000), turnstileToken: "test-token" })
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => { throw new Error("AI must not run"); } }
+  });
+  assert.equal(response.status, 413);
+  assert.equal(outboundCalls, 0);
+});
+
 test("AI plan route reports missing AI binding without throwing", async () => {
   const worker = makeWorker(turnstileOK);
   const response = await worker.fetch(request("/generate", {
@@ -239,6 +257,7 @@ test("simulated job is written to KV and can be read back", async () => {
   const createdData = await created.json();
   assert.equal(createdData.ok, true);
   assert.equal(createdData.job.generation, false);
+  assert.equal(Object.hasOwn(createdData.job, "prompt"), false);
   assert.match(createdData.job.message, /No video was generated/);
 
   const status = await worker.fetch(request("/job-status?id=" + encodeURIComponent(createdData.job.id), {
