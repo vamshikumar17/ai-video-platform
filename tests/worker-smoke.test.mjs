@@ -382,3 +382,35 @@ test("real Magic Hour generation remains disabled", async () => {
   assert.notEqual(response.status, 200);
   assert.equal(response.status, 403);
 });
+
+test("Cloudflare video route rejects oversized request bodies before AI call", async () => {
+  let aiCalls = 0;
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/generate-video", {
+    method: "POST",
+    body: { testGeneration: true, prompt: "x".repeat(17000) },
+    headers: { "X-Video-Test-Secret": "test-secret" }
+  }), {
+    VIDEO_TEST_SECRET: "test-secret",
+    CLOUDFLARE_VIDEO_GENERATION_ENABLED: "true",
+    AI: { run: async () => { aiCalls++; return {}; } }
+  });
+  assert.equal(response.status, 413);
+  assert.equal(aiCalls, 0);
+});
+
+test("Magic Hour route rejects oversized request bodies before provider call", async () => {
+  let providerCalls = 0;
+  const worker = makeWorker(async () => { providerCalls++; throw new Error("Provider must not be called"); });
+  const response = await worker.fetch(request("/magic-hour-generate", {
+    method: "POST",
+    body: { prompt: "x".repeat(17000) },
+    headers: { "X-Video-Test-Secret": "test-secret" }
+  }), {
+    VIDEO_TEST_SECRET: "test-secret",
+    MAGIC_HOUR_API_KEY: "mock-key",
+    MAGIC_HOUR_GENERATION_ENABLED: "true"
+  });
+  assert.equal(response.status, 413);
+  assert.equal(providerCalls, 0);
+});
