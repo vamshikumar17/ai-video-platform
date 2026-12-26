@@ -48,7 +48,8 @@ export default {
         JSON.stringify({
           ok: true,
           service: "ai-video-backend",
-          ai: "connected"
+          aiBindingConfigured: Boolean(env.AI),
+          jobStorageConfigured: Boolean(env.JOBS_KV)
         }),
         {
           headers: {
