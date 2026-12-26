@@ -76,6 +76,21 @@ test("AI plan route rejects missing Turnstile token before AI call", async () =>
   assert.equal(response.status, 403);
 });
 
+test("AI plan route rejects prompts over 1500 characters before AI call", async () => {
+  let aiCalls = 0;
+  const worker = makeWorker(turnstileOK);
+  const response = await worker.fetch(request("/generate", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "x".repeat(1501), turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    AI: { run: async () => { aiCalls++; return { response: "unexpected" }; } }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(aiCalls, 0);
+});
+
 test("simulated job is written to KV and can be read back", async () => {
   const values = new Map();
   const kv = {
