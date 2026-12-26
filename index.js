@@ -22,7 +22,7 @@ export default {
         JSON.stringify({ ok: false, error: "Origin not allowed." }),
         {
           status: 403,
-          headers: { "Content-Type": "application/json", "Vary": "Origin" }
+          headers: { "Content-Type": "application/json", "Vary": "Origin", "Cache-Control": "no-store" }
         }
       );
     }
