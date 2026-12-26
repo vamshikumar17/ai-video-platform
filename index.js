@@ -861,6 +861,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
       try {
         const body = await request.json();
         const prompt = String(body.prompt || "").trim();
+        const turnstileToken = String(body.turnstileToken || "").trim();
 
         if (!prompt || prompt.length > 1500) {
           return new Response(
@@ -878,9 +879,71 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           );
         }
 
-        // This is a simulated job only.
-        // It does not generate a video or call any paid API.
-        // Fail closed if the KV binding is unavailable: never claim a job was saved.
+        if (!env.TURNSTILE_SECRET_KEY || !turnstileToken) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "A fresh security verification is required."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const verifyResponse = await fetch(
+          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({
+              secret: env.TURNSTILE_SECRET_KEY,
+              response: turnstileToken
+            })
+          }
+        );
+
+        if (!verifyResponse.ok) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification service is unavailable."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const verification = await verifyResponse.json();
+
+        if (!verification.success ||
+            verification.hostname !== "vamshikumar17.github.io") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification failed."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         if (!env.JOBS_KV) {
           return new Response(
             JSON.stringify({
@@ -927,13 +990,14 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           }
         );
       } catch (error) {
+        console.error("Simulated job creation failed:", error);
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "Invalid request body."
+            error: "Could not create the simulated job."
           }),
           {
-            status: 400,
+            status: 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -942,6 +1006,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         );
       }
     }
+
     // =========================================================
     // SIMULATED JOB STATUS — READS KV ONLY; NO VIDEO GENERATION
     // =========================================================
