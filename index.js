@@ -232,7 +232,22 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   request.method === "POST"
 ) {
       try {
-        const body = await request.json();
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const turnstileToken =
           String(body.turnstileToken || "").trim();
@@ -342,6 +357,24 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
 
         const hasImage =
           Boolean(body.hasImage);
+
+        const allowedStyles = ["default", "cinematic", "cartoon", "anime", "realistic", "3d"];
+        const allowedVoices = ["default", "male", "female", "child"];
+        const allowedMusic = ["default", "cinematic", "happy", "emotional", "adventure", "calm"];
+        const allowedSounds = ["default", "none", "nature", "city", "action", "magic", "funny"];
+        const allowedDurations = ["default", "5", "10", "15", "30"];
+        if (
+          !allowedStyles.includes(style) ||
+          !allowedVoices.includes(voice) ||
+          !allowedMusic.includes(music) ||
+          !allowedSounds.includes(sound) ||
+          !allowedDurations.includes(duration)
+        ) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "One or more video settings are invalid." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         if (!prompt || prompt.length > 1500) {
           return new Response(
