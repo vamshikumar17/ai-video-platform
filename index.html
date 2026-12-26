@@ -370,7 +370,7 @@
 
         <div class="feature">
             <h3>🖼️ Image to Video</h3>
-            <p>Animate your images with AI.</p>
+            <p>Image preview available. AI image-to-video processing is not yet connected.</p>
         </div>
 
         <div class="feature">
@@ -432,7 +432,9 @@ async function generateVideo() {
     if (generateButton) generateButton.disabled = true;
     status.style.display = "block";
     statusTitle.textContent = "Preparing your AI production plan...";
-    statusText.textContent = "Sending your request securely...";
+    statusText.textContent = imageInput && imageInput.files.length
+        ? "Sending your request securely. The selected image is preview-only and is not sent for AI processing."
+        : "Sending your request securely...";
     document.getElementById("aiPlan").style.display = "none";
     document.getElementById("validateVideoButton").style.display = "none";
     document.getElementById("createVideoButton").style.display = "none";
@@ -444,7 +446,7 @@ async function generateVideo() {
         music: document.getElementById("musicStyle").value,
         sound: document.getElementById("soundStyle").value,
         duration: document.getElementById("videoDuration").value,
-        hasImage: Boolean(imageInput && imageInput.files.length),
+        hasImage: false,
         turnstileToken: token
     };
 
@@ -589,16 +591,42 @@ function addImage() {
     document.getElementById("imageInput").click();
 }
 
+let imagePreviewUrl = null;
+
 function handleImage(event) {
-    const file = event.target.files[0];
+    const file = event.target.files && event.target.files[0];
+    const preview = document.getElementById("imagePreview");
+
+    if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+        imagePreviewUrl = null;
+    }
 
     if (!file) {
+        preview.removeAttribute("src");
+        preview.style.display = "none";
         return;
     }
 
-    const preview = document.getElementById("imagePreview");
+    if (!file.type || !file.type.startsWith("image/")) {
+        event.target.value = "";
+        preview.removeAttribute("src");
+        preview.style.display = "none";
+        alert("Please choose a valid image file.");
+        return;
+    }
 
-    preview.src = URL.createObjectURL(file);
+    const maxImageBytes = 5 * 1024 * 1024;
+    if (file.size > maxImageBytes) {
+        event.target.value = "";
+        preview.removeAttribute("src");
+        preview.style.display = "none";
+        alert("Please choose an image smaller than 5 MB.");
+        return;
+    }
+
+    imagePreviewUrl = URL.createObjectURL(file);
+    preview.src = imagePreviewUrl;
     preview.style.display = "block";
 }
 function refreshTurnstileForValidation() {
