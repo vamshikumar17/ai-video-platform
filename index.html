@@ -601,39 +601,7 @@ function handleImage(event) {
     preview.src = URL.createObjectURL(file);
     preview.style.display = "block";
 }
-let turnstileTokenValue = "";
-let validationWaitingForToken = false;
-let jobTokenResolver = null;
-let jobTokenRejecter = null;
-
-function onTurnstileSuccess(token) {
-    if (jobTokenResolver) {
-        const resolve = jobTokenResolver;
-        jobTokenResolver = null;
-        jobTokenRejecter = null;
-        resolve(token);
-        return;
-    }
-
-    turnstileTokenValue = token;
-
-    if (validationWaitingForToken) {
-        validationWaitingForToken = false;
-        createActualVideo();
-    }
-}
-
-function onTurnstileExpired() {
-    turnstileTokenValue = "";
-    if (jobTokenRejecter) {
-        const reject = jobTokenRejecter;
-        jobTokenResolver = null;
-        jobTokenRejecter = null;
-        reject(new Error("Security check expired. Please try again."));
-    }
-}
-
-    function refreshTurnstileForValidation() {
+function refreshTurnstileForValidation() {
     if (typeof turnstile === "undefined") {
         alert("Security verification is unavailable. Please refresh the page.");
         return;
