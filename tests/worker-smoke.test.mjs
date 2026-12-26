@@ -83,6 +83,53 @@ test("AI plan route rejects malformed JSON before verification or AI call", asyn
   assert.equal(response.status, 400);
 });
 
+test("video validation route rejects malformed JSON with 400", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(new Request("https://worker.test/create-video-check", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: "{not-json"
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 400);
+});
+
+test("simulated job route rejects malformed JSON with 400", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(new Request("https://worker.test/create-job", {
+    method: "POST",
+    headers: { "Origin": allowedOrigin, "Content-Type": "application/json" },
+    body: "{not-json"
+  }), { TURNSTILE_SECRET_KEY: "test-secret" });
+  assert.equal(response.status, 400);
+});
+
+test("locked video endpoints reject malformed JSON safely before any provider call", async () => {
+  const worker = makeWorker(async () => {
+    throw new Error("Provider call must not occur");
+  });
+  const malformed = "{not-json";
+  const cloudflare = await worker.fetch(new Request("https://worker.test/generate-video", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Video-Test-Secret": "test-secret" },
+    body: malformed
+  }), {
+    VIDEO_TEST_SECRET: "test-secret",
+    CLOUDFLARE_VIDEO_GENERATION_ENABLED: "true"
+  });
+  assert.equal(cloudflare.status, 400);
+
+  const magicHour = await worker.fetch(new Request("https://worker.test/magic-hour-generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Video-Test-Secret": "test-secret" },
+    body: malformed
+  }), {
+    VIDEO_TEST_SECRET: "test-secret",
+    MAGIC_HOUR_API_KEY: "mock-key",
+    MAGIC_HOUR_GENERATION_ENABLED: "true"
+  });
+  assert.equal(magicHour.status, 400);
+});
+
 test("AI plan route rejects unsupported settings before AI call", async () => {
   let aiCalls = 0;
   const worker = makeWorker(turnstileOK);
