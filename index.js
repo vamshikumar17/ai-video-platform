@@ -355,7 +355,7 @@ Keep the answer practical for a future video-generation engine.
 `;
 
         const aiResponse = await env.AI.run(
-          "@cf/meta/llama-3.2-3b-instruct",
+          "@cf/google/gemma-4-26b-a4b-it",
           {
             messages: [
               {
