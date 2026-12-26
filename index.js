@@ -614,9 +614,24 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
+        let rawBody;
+        try {
+          rawBody = await request.text();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body could not be read." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (rawBody.length > 16384) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body is too large." }),
+            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         let body;
         try {
-          body = await request.json();
+          body = JSON.parse(rawBody);
         } catch {
           return new Response(
             JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
@@ -1076,9 +1091,24 @@ Keep the answer practical for a future video-generation engine.
       request.method === "POST"
     ) {
       try {
+        let rawBody;
+        try {
+          rawBody = await request.text();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body could not be read." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (rawBody.length > 16384) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body is too large." }),
+            { status: 413, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         let body;
         try {
-          body = await request.json();
+          body = JSON.parse(rawBody);
         } catch {
           return new Response(
             JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
