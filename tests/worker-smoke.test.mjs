@@ -414,3 +414,18 @@ test("Magic Hour route rejects oversized request bodies before provider call", a
   assert.equal(response.status, 413);
   assert.equal(providerCalls, 0);
 });
+
+test("API responses are not cacheable, including rejected-origin responses", async () => {
+  const worker = makeWorker();
+  const health = await worker.fetch(request("/health", { origin: allowedOrigin }), {});
+  assert.equal(health.headers.get("Cache-Control"), "no-store");
+
+  const rejected = await worker.fetch(request("/health", { origin: "https://untrusted.example" }), {});
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.headers.get("Cache-Control"), "no-store");
+
+  const missingJob = await worker.fetch(request("/job-status?id=00000000-0000-4000-8000-000000000000"), {
+    JOBS_KV: { async get() { return null; } }
+  });
+  assert.equal(missingJob.headers.get("Cache-Control"), "no-store");
+});
