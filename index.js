@@ -335,11 +335,11 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const hasImage =
           Boolean(body.hasImage);
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
-              error: "Prompt is required."
+              error: "Prompt must contain 1–1500 characters."
             }),
             {
               status: 400,
