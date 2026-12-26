@@ -615,16 +615,12 @@ function handleImage(event) {
     const preview = document.getElementById("imagePreview");
     const imageStatus = document.getElementById("imageStatus");
 
-    const clearPreview = () => {
-        if (imagePreviewUrl) {
-            URL.revokeObjectURL(imagePreviewUrl);
-            imagePreviewUrl = null;
-        }
-        preview.removeAttribute("src");
-        preview.style.display = "none";
-    };
-
-    clearPreview();
+    if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+        imagePreviewUrl = null;
+    }
+    preview.removeAttribute("src");
+    preview.style.display = "none";
     imageStatus.textContent = "";
     imageStatus.style.display = "none";
 
@@ -647,7 +643,10 @@ function handleImage(event) {
         return;
     }
 
-    imagePrevie...
+    imagePreviewUrl = URL.createObjectURL(file);
+    preview.src = imagePreviewUrl;
+    preview.style.display = "block";
+}
 function refreshTurnstileForValidation() {
     if (typeof turnstile === "undefined") {
         alert("Security verification is unavailable. Please refresh the page.");
