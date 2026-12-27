@@ -375,7 +375,7 @@ test("Both Turnstile-protected routes fail closed on hostname mismatch", async (
   };
   try {
     for (const [path, body] of [
-      ["/generate", { prompt: "Test", turnstileToken: "token" }],
+      ["/generate", { prompt: "Test", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" }],
       ["/create-video-check", { prompt: "Test", turnstileToken: "token" }]
     ]) {
       const response = await call(path, {
@@ -398,7 +398,7 @@ test("Both Turnstile routes reject provider HTTP and malformed JSON responses wi
   try {
     const response = await call("/generate", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "Test", turnstileToken: "token" })
+      body: JSON.stringify({ prompt: "Test", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" })
     }, { TURNSTILE_SECRET_KEY: "dummy", AI: { run: async () => { aiCalls++; return {}; } } });
     assert.equal(response.status, 403);
     const check = await call("/create-video-check", {
