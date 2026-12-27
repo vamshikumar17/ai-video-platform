@@ -35,10 +35,12 @@ test("GET /job-status returns an explicitly simulated response for UUID v4", asy
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
   assert.equal(data.job.id, id);
-  assert.equal(data.job.status, "queued");
+  assert.equal(data.job.status, "not-tracked");
   assert.equal(data.job.simulated, true);
+  assert.equal(data.job.exists, false);
   assert.equal(data.job.generation, false);
   assert.equal(data.job.persistent, false);
+  assert.match(data.job.message, /does not store or track jobs/i);
   assert.match(data.job.message, /no video was generated/i);
 });
 
