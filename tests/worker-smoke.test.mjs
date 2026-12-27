@@ -65,6 +65,57 @@ test("unapproved browser origin is rejected", async () => {
   assert.equal(response.status, 403);
 });
 
+test("CORS preflight allows only the configured website and expected headers", async () => {
+  const worker = makeWorker();
+  const allowed = await worker.fetch(new Request("https://worker.test/generate", {
+    method: "OPTIONS",
+    headers: {
+      "Origin": allowedOrigin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type"
+    }
+  }), {});
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), allowedOrigin);
+  assert.match(allowed.headers.get("Access-Control-Allow-Methods"), /POST/);
+  assert.match(allowed.headers.get("Access-Control-Allow-Headers"), /Content-Type/i);
+  assert.equal(allowed.headers.get("Cache-Control"), "no-store");
+
+  const denied = await worker.fetch(new Request("https://worker.test/generate", {
+    method: "OPTIONS",
+    headers: { "Origin": "https://untrusted.example" }
+  }), {});
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+});
+
+test("requests without an Origin header remain usable by non-browser clients without wildcard CORS", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(new Request("https://worker.test/health"), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal(response.headers.get("Vary"), "Origin");
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
+
+test("job creation and status server errors are non-cacheable", async () => {
+  const worker = makeWorker(turnstileOK);
+  const create = await worker.fetch(request("/create-job", {
+    method: "POST",
+    origin: allowedOrigin,
+    body: { prompt: "Test error path", turnstileToken: "valid-test-token" }
+  }), {
+    TURNSTILE_SECRET_KEY: "test-secret",
+    JOBS_KV: { async put() { throw new Error("simulated KV failure"); } }
+  });
+  assert.equal(create.status, 500);
+  assert.equal(create.headers.get("Cache-Control"), "no-store");
+
+  const status = await worker.fetch(request("/job-status", { origin: allowedOrigin }), {});
+  assert.equal(status.status, 503);
+  assert.equal(status.headers.get("Cache-Control"), "no-store");
+});
+
 test("video model status does not claim provider readiness without a live check", async () => {
   const worker = makeWorker();
   const response = await worker.fetch(request("/video-model-test"), {});
