@@ -1,3 +1,27 @@
+async function verifyTurnstile(token, secret) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ secret, response: token }),
+        signal: controller.signal
+      }
+    );
+    if (!response.ok) return false;
+    const result = await response.json();
+    return result?.success === true &&
+      result.hostname === "vamshikumar17.github.io";
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function readJsonBody(request, maxBytes = 16 * 1024) {
   const contentType = request.headers.get("Content-Type") || "";
   if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
@@ -300,39 +324,14 @@ export default {
           );
         }
 
-        const turnstileResponse = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/x-www-form-urlencoded"
-            },
-            body: new URLSearchParams({
-              secret: env.TURNSTILE_SECRET_KEY,
-              response: turnstileToken
-            })
-          }
-        );
-
-        const turnstileResult =
-          await turnstileResponse.json();
-
-        if (!turnstileResult.success || turnstileResult.hostname !== "vamshikumar17.github.io") {
+        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
+        if (!verified) {
           return new Response(
-            JSON.stringify({
-              ok: false,
-              error: "Security verification failed."
-            }),
-            {
-              status: 403,
-              headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-              }
-            }
+            JSON.stringify({ ok: false, error: "Security verification failed." }),
+            { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
+
         const prompt =
           String(body.prompt || "").trim();
 
@@ -533,60 +532,13 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const verifyResponse = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded"
-            },
-            body: new URLSearchParams({
-              secret: env.TURNSTILE_SECRET_KEY,
-              response: token
-            })
-          }
-        );
-
-        const verification = await verifyResponse.json();
-
-        if (!verification.success) {
-  console.error("Turnstile verification failed:", {
-    errorCodes: verification["error-codes"] || []
-  });
-
-  return new Response(
-    JSON.stringify({
-      ok: false,
-      error: "Security verification failed.",
-      errorCodes: verification["error-codes"] || []
-    }),
-    {
-      status: 403,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders
-      }
-    }
-  );
-}
-
-if (verification.hostname !== "vamshikumar17.github.io") {
-  console.error("Unexpected Turnstile hostname:", verification.hostname);
-
-  return new Response(
-    JSON.stringify({
-      ok: false,
-      error: "Security hostname did not match."
-    }),
-    {
-      status: 403,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders
-      }
-    }
-  );
-}
+        const verified = await verifyTurnstile(token, env.TURNSTILE_SECRET_KEY);
+        if (!verified) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Security verification failed." }),
+            { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         return new Response(
           JSON.stringify({
