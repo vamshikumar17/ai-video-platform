@@ -1,10 +1,65 @@
+async function readJsonBody(request, maxBytes = 16 * 1024) {
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+    throw Object.assign(new Error("Content-Type must be application/json."), { status: 415 });
+  }
+
+  const declaredLength = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw Object.assign(new Error("Request body is too large."), { status: 413 });
+  }
+  if (!request.body) {
+    throw Object.assign(new Error("A JSON request body is required."), { status: 400 });
+  }
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw Object.assign(new Error("Request body is too large."), { status: 413 });
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw Object.assign(new Error("A JSON object is required."), { status: 400 });
+    }
+    return parsed;
+  } catch (error) {
+    if (error.status) throw error;
+    throw Object.assign(new Error("Invalid JSON request body."), { status: 400 });
+  }
+}
+
 export default {
   async fetch(request, env) {
+    const requestOrigin = request.headers.get("Origin");
     const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
+      ...(requestOrigin === "https://vamshikumar17.github.io"
+        ? {
+            "Access-Control-Allow-Origin": requestOrigin,
+            "Vary": "Origin"
+          }
+        : {}),
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers":
-        "Content-Type, X-Video-Test-Secret"
+      "Access-Control-Allow-Headers": "Content-Type, X-Video-Test-Secret"
     };
 
     // CORS preflight
@@ -116,7 +171,7 @@ export default {
           );
         }
 
-        const body = await request.json();
+        const body = await readJsonBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A JSON object is required." }),
@@ -218,7 +273,7 @@ export default {
           );
         }
 
-        const body = await request.json();
+        const body = await readJsonBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A JSON object is required." }),
@@ -436,7 +491,7 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const body = await request.json();
+        const body = await readJsonBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A JSON object is required." }),
@@ -641,7 +696,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
 
 
         
-        const body = await request.json();
+        const body = await readJsonBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A JSON object is required." }),
@@ -871,7 +926,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
       request.method === "POST"
     ) {
       try {
-        const body = await request.json();
+        const body = await readJsonBody(request);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return new Response(
             JSON.stringify({ ok: false, error: "A JSON object is required." }),
