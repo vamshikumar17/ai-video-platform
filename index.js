@@ -99,23 +99,30 @@ export default {
           );
         }
 
+        // SAFETY LOCK: reject before parsing request data or invoking AI.
+        if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Video generation is currently disabled."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const body = await request.json();
-// SAFETY LOCK: Cloudflare video generation is disabled by default.
-if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
-  return new Response(
-    JSON.stringify({
-      ok: false,
-      error: "Video generation is currently disabled."
-    }),
-    {
-      status: 403,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders
-      }
-    }
-  );
-}
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A JSON object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         if (body.testGeneration !== true) {
           return new Response(
             JSON.stringify({
@@ -134,9 +141,9 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         }
 
         const prompt =
-          String(body.prompt || "").trim();
+          typeof body.prompt === "string" ? body.prompt.trim() : "";
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -181,8 +188,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "Video generation failed.",
-            details: error.message
+            error: "Video generation failed."
           }),
           {
             status: 500,
@@ -205,7 +211,20 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   request.method === "POST"
 ) {
       try {
+        if (!env.TURNSTILE_SECRET_KEY) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Security verification is not configured." }),
+            { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
         const body = await request.json();
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A JSON object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const turnstileToken =
           String(body.turnstileToken || "").trim();
@@ -244,7 +263,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const turnstileResult =
           await turnstileResponse.json();
 
-        if (!turnstileResult.success) {
+        if (!turnstileResult.success || turnstileResult.hostname !== "vamshikumar17.github.io") {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -280,7 +299,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const hasImage =
           Boolean(body.hasImage);
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -380,8 +399,7 @@ Keep the answer practical for a future video-generation engine.
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "AI generation failed.",
-            details: error.message
+            error: "AI generation failed."
           }),
           {
             status: 500,
@@ -419,8 +437,14 @@ Keep the answer practical for a future video-generation engine.
         }
 
         const body = await request.json();
-        const prompt = String(body.prompt || "").trim();
-        const token = String(body.turnstileToken || "").trim();
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A JSON object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const token = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
 
         if (!token) {
           return new Response(
@@ -581,6 +605,23 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           );
         }
 
+        // SAFETY LOCK: Magic Hour generation is disabled by default.
+        if (env.MAGIC_HOUR_GENERATION_ENABLED !== "true") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Video generation is currently disabled."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         if (!env.MAGIC_HOUR_API_KEY) {
           return new Response(
             JSON.stringify({
@@ -598,29 +639,20 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           );
         }
 
-        // SAFETY LOCK: Magic Hour generation is disabled by default.
-        if (env.MAGIC_HOUR_GENERATION_ENABLED !== "true") {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              error: "Video generation is currently disabled."
-            }),
-            {
-              status: 403,
-              headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-              }
-            }
-          );
-        }
+
         
         const body = await request.json();
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A JSON object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const prompt =
-          String(body.prompt || "").trim();
+          typeof body.prompt === "string" ? body.prompt.trim() : "";
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -700,9 +732,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         return new Response(
           JSON.stringify({
             ok: false,
-            error:
-              "Magic Hour request failed.",
-            details: error.message
+            error: "Magic Hour request failed."
           }),
           {
             status: 500,
@@ -770,7 +800,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         const projectId =
           url.searchParams.get("projectId");
 
-        if (!projectId) {
+        if (!projectId || projectId.length > 200) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -820,9 +850,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         return new Response(
           JSON.stringify({
             ok: false,
-            error:
-              "Magic Hour status request failed.",
-            details: error.message
+            error: "Magic Hour status request failed."
           }),
           {
             status: 500,
@@ -844,7 +872,13 @@ if (verification.hostname !== "vamshikumar17.github.io") {
     ) {
       try {
         const body = await request.json();
-        const prompt = String(body.prompt || "").trim();
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A JSON object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
 
         if (!prompt || prompt.length > 1500) {
           return new Response(
