@@ -72,7 +72,7 @@ test("POST /create-job rejects an empty prompt", async () => {
 test("OPTIONS preflight remains available", async () => {
   const response = await call("/job-status", { method: "OPTIONS" });
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
 });
 
 
@@ -223,4 +223,75 @@ test("Simulated job creation rejects prompts longer than 1500 characters", async
     body: JSON.stringify({ prompt: "x".repeat(1501) })
   });
   assert.equal(response.status, 400);
+});
+
+
+test("CORS allows only the published GitHub Pages origin", async () => {
+  const allowed = await call("/health", { headers: { Origin: "https://vamshikumar17.github.io" } });
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://vamshikumar17.github.io");
+  const denied = await call("/health", { headers: { Origin: "https://evil.example" } });
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+});
+
+test("JSON routes reject missing or incorrect content type", async () => {
+  const response = await call("/create-job", {
+    method: "POST",
+    body: JSON.stringify({ prompt: "test" })
+  });
+  assert.equal(response.status, 415);
+});
+
+test("JSON routes reject oversized request bodies", async () => {
+  const response = await call("/create-job", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(17000) })
+  });
+  assert.equal(response.status, 413);
+});
+
+test("Generate route rejects failed Turnstile verification without calling Workers AI", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: false,
+    hostname: "vamshikumar17.github.io"
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const response = await call("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", turnstileToken: "fake-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "dummy-secret",
+      AI: { run: async () => { aiCalls++; return { response: "should not run" }; } }
+    });
+    assert.equal(response.status, 403);
+    assert.equal(aiCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Generate route runs AI only after successful Turnstile verification for the expected hostname", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: true,
+    hostname: "vamshikumar17.github.io"
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const response = await call("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", turnstileToken: "fake-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "dummy-secret",
+      AI: { run: async () => { aiCalls++; return { response: "Mock plan" }; } }
+    });
+    assert.equal(response.status, 200);
+    assert.equal(aiCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
