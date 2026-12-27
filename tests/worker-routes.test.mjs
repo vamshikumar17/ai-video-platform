@@ -342,7 +342,7 @@ test("100 distinct anonymous sessions can pass the mocked limiter concurrently",
   }), { status: 200, headers: { "Content-Type": "application/json" } });
   try {
     const requests = Array.from({ length: 100 }, (_, index) => {
-      const sessionId = `550e8400-e29b-41d4-a716-${String(0x8000 + index).padStart(4,"0")}-446655440000`;
+      const sessionId = `550e8400-e29b-41d4-${(0x8000 + index).toString(16).padStart(4,"0")}-446655440000`;
       return call("/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
