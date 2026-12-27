@@ -65,6 +65,18 @@ test("unapproved browser origin is rejected", async () => {
   assert.equal(response.status, 403);
 });
 
+test("video model status does not claim provider readiness without a live check", async () => {
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/video-model-test"), {});
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.routeConfigured, true);
+  assert.equal(data.readinessVerified, false);
+  assert.equal(data.generation, false);
+  assert.match(data.message, /readiness has not been tested/i);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
+
 test("video generation remains disabled without explicit environment flag", async () => {
   const worker = makeWorker();
   const response = await worker.fetch(request("/generate-video", {
