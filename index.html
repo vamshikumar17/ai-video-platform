@@ -481,6 +481,16 @@ async function generateVideo() {
             : "Please check your connection and try again.";
         console.error("AI plan workflow failed:", error);
     } finally {
+        // The /generate request consumes this Turnstile token even when the
+        // network fails after submission. Reset so the next user attempt must
+        // obtain a fresh token instead of reusing a spent one.
+        if (typeof turnstile !== "undefined") {
+            try {
+                turnstile.reset();
+            } catch (resetError) {
+                console.warn("Could not reset Turnstile after the AI plan attempt:", resetError);
+            }
+        }
         generationInProgress = false;
         if (generateButton) generateButton.disabled = false;
     }
