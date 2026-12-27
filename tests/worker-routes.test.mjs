@@ -110,3 +110,117 @@ test("POST /magic-hour-generate stays locked when its enable flag is absent", as
   assert.equal(data.ok, false);
   assert.match(data.error, /disabled/i);
 });
+
+
+test("Cloudflare video route rejects missing and incorrect authentication before parsing", async () => {
+  for (const env of [{ VIDEO_TEST_SECRET: "expected" }, { VIDEO_TEST_SECRET: "" }]) {
+    const response = await call("/generate-video", {
+      method: "POST",
+      headers: { "X-Video-Test-Secret": "wrong", "Content-Type": "application/json" },
+      body: "{ invalid json"
+    }, env);
+    assert.equal(response.status, 401);
+  }
+});
+
+test("Cloudflare video generation lock rejects before parsing malformed JSON", async () => {
+  const response = await call("/generate-video", {
+    method: "POST",
+    headers: { "X-Video-Test-Secret": "test-secret", "Content-Type": "application/json" },
+    body: "{ invalid json"
+  }, { VIDEO_TEST_SECRET: "test-secret" });
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /disabled/i);
+});
+
+test("Magic Hour generation lock rejects before checking API credentials or parsing body", async () => {
+  const response = await call("/magic-hour-generate", {
+    method: "POST",
+    headers: { "X-Video-Test-Secret": "test-secret", "Content-Type": "application/json" },
+    body: "{ invalid json"
+  }, { VIDEO_TEST_SECRET: "test-secret" });
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /disabled/i);
+});
+
+test("Magic Hour generation requires authentication before revealing lock or key state", async () => {
+  const response = await call("/magic-hour-generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  }, { MAGIC_HOUR_GENERATION_ENABLED: "true", MAGIC_HOUR_API_KEY: "dummy" });
+  assert.equal(response.status, 401);
+});
+
+test("Magic Hour generation reports missing API key only after explicit enable flag", async () => {
+  const response = await call("/magic-hour-generate", {
+    method: "POST",
+    headers: { "X-Video-Test-Secret": "test-secret", "Content-Type": "application/json" },
+    body: "{}"
+  }, { VIDEO_TEST_SECRET: "test-secret", MAGIC_HOUR_GENERATION_ENABLED: "true" });
+  assert.equal(response.status, 500);
+  assert.match((await response.json()).error, /API key is not configured/i);
+});
+
+test("Magic Hour status requires authentication before validation", async () => {
+  const response = await call("/magic-hour-status");
+  assert.equal(response.status, 401);
+});
+
+test("Magic Hour status rejects missing and oversized project IDs before provider access", async () => {
+  const env = { VIDEO_TEST_SECRET: "test-secret", MAGIC_HOUR_API_KEY: "dummy" };
+  for (const path of ["/magic-hour-status", "/magic-hour-status?projectId=" + "x".repeat(201)]) {
+    const response = await call(path, {
+      headers: { "X-Video-Test-Secret": "test-secret" }
+    }, env);
+    assert.equal(response.status, 400);
+  }
+});
+
+test("AI plan route fails closed when Turnstile secret is missing", async () => {
+  const response = await call("/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{ invalid json"
+  }, {});
+  assert.equal(response.status, 500);
+  assert.match((await response.json()).error, /not configured/i);
+});
+
+test("AI plan route rejects non-object JSON before external verification", async () => {
+  const response = await call("/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "[]"
+  }, { TURNSTILE_SECRET_KEY: "dummy" });
+  assert.equal(response.status, 400);
+});
+
+test("Create-video-check rejects non-object JSON without external verification", async () => {
+  const response = await call("/create-video-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "[]"
+  }, { TURNSTILE_SECRET_KEY: "dummy" });
+  assert.equal(response.status, 400);
+});
+
+test("Simulated job creation rejects non-object JSON and non-string prompts", async () => {
+  for (const body of ["[]", JSON.stringify({ prompt: { unexpected: true } })]) {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body
+    });
+    assert.equal(response.status, 400);
+  }
+});
+
+test("Simulated job creation rejects prompts longer than 1500 characters", async () => {
+  const response = await call("/create-job", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "x".repeat(1501) })
+  });
+  assert.equal(response.status, 400);
+});
