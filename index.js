@@ -903,6 +903,62 @@ if (verification.hostname !== "vamshikumar17.github.io") {
       }
     }
     // =========================================================
+    // SIMULATED JOB STATUS — NO PERSISTENT STORAGE
+    //
+    // This is a stateless development endpoint. It validates the
+    // simulated job ID format and returns a mock queued status.
+    // It does not prove that a job is stored or being processed.
+    // No video generation, Workers AI, or paid API is used.
+    // =========================================================
+
+    if (
+      url.pathname === "/job-status" &&
+      request.method === "GET"
+    ) {
+      const jobId = String(url.searchParams.get("id") || "").trim();
+      const uuidV4Pattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+      if (!uuidV4Pattern.test(jobId)) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "A valid simulated job ID is required."
+          }),
+          {
+            status: 400,
+            headers: {
+              "Content-Type": "application/json",
+              ...corsHeaders
+            }
+          }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          job: {
+            id: jobId,
+            status: "queued",
+            simulated: true,
+            generation: false,
+            persistent: false,
+            message:
+              "Simulated status response only. No job is stored or processed, no video was generated, and no credits were used."
+          }
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            ...corsHeaders
+          }
+        }
+      );
+    }
+
+    // =========================================================
     // DEFAULT RESPONSE
     // =========================================================
 
