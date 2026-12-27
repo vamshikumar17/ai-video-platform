@@ -556,6 +556,13 @@ function onTurnstileSuccess(token) {
         if (jobTokenTimeout) clearTimeout(jobTokenTimeout);
         jobTokenTimeout = null;
         resolve(token);
+        // Turnstile tokens are single-use. Reset the widget after handing this
+        // token to the simulated-job request so the next attempt gets a fresh one.
+        try {
+            turnstile.reset();
+        } catch (error) {
+            console.warn("Could not reset Turnstile after job verification:", error);
+        }
         return;
     }
     turnstileTokenValue = token;
