@@ -305,6 +305,15 @@ export default {
           );
         }
 
+        const sessionId =
+          typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Please refresh the page and try again." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
         const turnstileToken =
           String(body.turnstileToken || "").trim();
 
@@ -329,6 +338,21 @@ export default {
           return new Response(
             JSON.stringify({ ok: false, error: "Security verification failed." }),
             { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        if (!env.AI_PLAN_LIMITER) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "The AI service is temporarily unavailable. Please try again later." }),
+            { status: 503, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        const rateLimit = await env.AI_PLAN_LIMITER.limit({ key: `generate:${sessionId}` });
+        if (!rateLimit.success) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "You've reached the request limit. Please wait a minute before trying again." }),
+            { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60", ...corsHeaders } }
           );
         }
 
