@@ -119,10 +119,11 @@ export default {
         JSON.stringify({
           ok: true,
           model: "pruna/p-video",
-          ready: true,
+          routeConfigured: true,
+          readinessVerified: false,
           generation: false,
           message:
-            "Video model route is configured. No video was generated."
+            "Video model route is present, but provider readiness has not been tested. No video was generated."
         }),
         {
           headers: {
@@ -219,13 +220,6 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
                 ...corsHeaders
               }
             }
-          );
-        }
-
-        if (!body || typeof body !== "object" || Array.isArray(body)) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "A valid JSON request body is required." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
 
