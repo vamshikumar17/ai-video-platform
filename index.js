@@ -1,6 +1,6 @@
 async function readJsonBody(request, maxBytes = 16 * 1024) {
   const contentType = request.headers.get("Content-Type") || "";
-  if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
     throw Object.assign(new Error("Content-Type must be application/json."), { status: 415 });
   }
 
