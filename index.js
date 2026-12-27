@@ -1,15 +1,81 @@
 export default {
   async fetch(request, env) {
+    const allowedOrigins = new Set([
+      "https://vamshikumar17.github.io"
+    ]);
+    const requestOrigin = request.headers.get("Origin");
+    const originAllowed = !requestOrigin || allowedOrigins.has(requestOrigin);
     const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
+      ...(requestOrigin && originAllowed
+        ? { "Access-Control-Allow-Origin": requestOrigin }
+        : {}),
+      "Vary": "Origin",
+      "Cache-Control": "no-store",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers":
         "Content-Type, X-Video-Test-Secret"
     };
 
+    // Read incrementally so oversized and chunked requests are rejected
+    // before the complete payload is buffered in memory.
+    async function readRequestBodyLimited(request, maxBytes) {
+      const declared = request.headers.get("Content-Length");
+      if (declared !== null) {
+        const length = Number(declared);
+        if (!Number.isSafeInteger(length) || length < 0) {
+          return { ok: false, status: 400, error: "Invalid Content-Length header." };
+        }
+        if (length > maxBytes) {
+          return { ok: false, status: 413, error: "Request body is too large." };
+        }
+      }
+      if (!request.body) return { ok: true, text: "" };
+      const reader = request.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          totalBytes += part.value.byteLength;
+          if (totalBytes > maxBytes) {
+            try { await reader.cancel("Request body exceeds size limit."); } catch {}
+            return { ok: false, status: 413, error: "Request body is too large." };
+          }
+          chunks.push(part.value);
+        }
+      } catch {
+        try { await reader.cancel(); } catch {}
+        return { ok: false, status: 400, error: "Request body could not be read." };
+      }
+      const bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      try {
+        return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+      } catch {
+        return { ok: false, status: 400, error: "Request body must be valid UTF-8." };
+      }
+    }
+
+    // Reject browser requests from unapproved origins.
+    if (!originAllowed) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Origin not allowed." }),
+        {
+          status: 403,
+          headers: { "Content-Type": "application/json", "Vary": "Origin", "Cache-Control": "no-store" }
+        }
+      );
+    }
+
     // CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, {
+        status: 204,
         headers: corsHeaders
       });
     }
@@ -28,7 +94,8 @@ export default {
         JSON.stringify({
           ok: true,
           service: "ai-video-backend",
-          ai: "connected"
+          aiBindingConfigured: Boolean(env.AI),
+          jobStorageConfigured: Boolean(env.JOBS_KV)
         }),
         {
           headers: {
@@ -52,10 +119,11 @@ export default {
         JSON.stringify({
           ok: true,
           model: "pruna/p-video",
-          ready: true,
+          routeConfigured: true,
+          readinessVerified: false,
           generation: false,
           message:
-            "Video model route is configured. No video was generated."
+            "Video model route is present, but provider readiness has not been tested. No video was generated."
         }),
         {
           headers: {
@@ -99,7 +167,29 @@ export default {
           );
         }
 
-        const body = await request.json();
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const rawBody = bodyRead.text;
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 // SAFETY LOCK: Cloudflare video generation is disabled by default.
 if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   return new Response(
@@ -136,11 +226,11 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const prompt =
           String(body.prompt || "").trim();
 
-        if (!prompt) {
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
-              error: "Prompt is required."
+              error: "Prompt must contain 1–1500 characters."
             }),
             {
               status: 400,
@@ -181,8 +271,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "Video generation failed.",
-            details: error.message
+            error: "Video generation failed."
           }),
           {
             status: 500,
@@ -205,10 +294,79 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
   request.method === "POST"
 ) {
       try {
-        const body = await request.json();
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const rawBody = bodyRead.text;
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        // Reject invalid inputs before contacting Turnstile or Workers AI.
+        const earlyPrompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        if (!earlyPrompt || earlyPrompt.length > 1500) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Prompt must contain 1–1500 characters." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        const earlySettings = {
+          style: String(body.style || "default"),
+          voice: String(body.voice || "default"),
+          music: String(body.music || "default"),
+          sound: String(body.sound || "default"),
+          duration: String(body.duration || "default")
+        };
+        const earlyAllowed = {
+          style: ["default", "cinematic", "cartoon", "anime", "realistic", "3d"],
+          voice: ["default", "male", "female", "child"],
+          music: ["default", "cinematic", "happy", "emotional", "adventure", "calm"],
+          sound: ["default", "none", "nature", "city", "action", "magic", "funny"],
+          duration: ["default", "5", "10", "15", "30"]
+        };
+        if (Object.keys(earlySettings).some(key => !earlyAllowed[key].includes(earlySettings[key]))) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "One or more video settings are invalid." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const turnstileToken =
           String(body.turnstileToken || "").trim();
+
+        if (!env.TURNSTILE_SECRET_KEY) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
 
         if (!turnstileToken) {
           return new Response(
@@ -241,10 +399,29 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
           }
         );
 
+        if (!turnstileResponse.ok) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification service is unavailable."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const turnstileResult =
           await turnstileResponse.json();
 
-        if (!turnstileResult.success) {
+        if (
+          !turnstileResult.success ||
+          turnstileResult.hostname !== "vamshikumar17.github.io"
+        ) {
           return new Response(
             JSON.stringify({
               ok: false,
@@ -259,6 +436,7 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
             }
           );
         }
+
         const prompt =
           String(body.prompt || "").trim();
 
@@ -280,11 +458,29 @@ if (env.CLOUDFLARE_VIDEO_GENERATION_ENABLED !== "true") {
         const hasImage =
           Boolean(body.hasImage);
 
-        if (!prompt) {
+        const allowedStyles = ["default", "cinematic", "cartoon", "anime", "realistic", "3d"];
+        const allowedVoices = ["default", "male", "female", "child"];
+        const allowedMusic = ["default", "cinematic", "happy", "emotional", "adventure", "calm"];
+        const allowedSounds = ["default", "none", "nature", "city", "action", "magic", "funny"];
+        const allowedDurations = ["default", "5", "10", "15", "30"];
+        if (
+          !allowedStyles.includes(style) ||
+          !allowedVoices.includes(voice) ||
+          !allowedMusic.includes(music) ||
+          !allowedSounds.includes(sound) ||
+          !allowedDurations.includes(duration)
+        ) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "One or more video settings are invalid." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        if (!prompt || prompt.length > 1500) {
           return new Response(
             JSON.stringify({
               ok: false,
-              error: "Prompt is required."
+              error: "Prompt must contain 1–1500 characters."
             }),
             {
               status: 400,
@@ -335,30 +531,70 @@ Return:
 Keep the answer practical for a future video-generation engine.
 `;
 
+        if (!env.AI || typeof env.AI.run !== "function") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "AI service is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const aiResponse = await env.AI.run(
-          "@cf/meta/llama-3.2-3b-instruct",
+          "@cf/google/gemma-4-26b-a4b-it",
           {
             messages: [
               {
                 role: "system",
                 content:
-                  "You are a professional AI video director. Create clear, useful production plans for video generation."
+                  "You are a professional AI video director. Produce a useful, specific production plan, not a confirmation sentence or placeholder. Return all eight sections with these exact headings: 1. Video concept; 2. Scene description; 3. Camera movement; 4. Visual style; 5. Voice direction; 6. Music direction; 7. Sound effects; 8. Final generation prompt. Tailor every section to the user's prompt and selected settings. If a detail is unspecified, make a reasonable creative choice and label it. Do not claim that a video, image, voice, or audio has been generated."
               },
               {
                 role: "user",
                 content: aiPrompt
               }
-            ]
+            ],
+            // Bound generated output to limit inference usage and response size.
+            max_completion_tokens: 512
           }
         );
+
+        const planText = typeof aiResponse?.response === "string"
+          ? aiResponse.response.trim()
+          : "";
+
+        if (planText.length > 12000) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "AI response exceeded the allowed size." }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            }
+          );
+        }
+
+        if (!planText || planText.length < 200 || /^AI generated the video plan\\.?$/i.test(planText)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "AI returned an incomplete production plan. Please try again." }),
+            {
+              status: 502,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            }
+          );
+        }
 
         return new Response(
           JSON.stringify({
             ok: true,
             status: "ai-generated",
-            message:
-              aiResponse.response ||
-              "AI generated the video plan.",
+            message: planText,
             settings: {
               style,
               voice,
@@ -380,8 +616,7 @@ Keep the answer practical for a future video-generation engine.
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "AI generation failed.",
-            details: error.message
+            error: "AI generation failed."
           }),
           {
             status: 500,
@@ -418,7 +653,29 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const body = await request.json();
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const rawBody = bodyRead.text;
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         const prompt = String(body.prompt || "").trim();
         const token = String(body.turnstileToken || "").trim();
 
@@ -468,30 +725,41 @@ Keep the answer practical for a future video-generation engine.
           }
         );
 
+        if (!verifyResponse.ok) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification service is unavailable."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const verification = await verifyResponse.json();
 
         if (!verification.success) {
-  console.error("Turnstile verification failed:", {
-    errorCodes: verification["error-codes"] || []
-  });
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification failed."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
 
-  return new Response(
-    JSON.stringify({
-      ok: false,
-      error: "Security verification failed.",
-      errorCodes: verification["error-codes"] || []
-    }),
-    {
-      status: 403,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders
-      }
-    }
-  );
-}
-
-if (verification.hostname !== "vamshikumar17.github.io") {
+        if (verification.hostname !== "vamshikumar17.github.io") {
   console.error("Unexpected Turnstile hostname:", verification.hostname);
 
   return new Response(
@@ -532,7 +800,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
             error: "Request validation failed."
           }),
           {
-            status: 400,
+            status: 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -615,7 +883,29 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           );
         }
         
-        const body = await request.json();
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const rawBody = bodyRead.text;
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         const prompt =
           String(body.prompt || "").trim();
@@ -701,8 +991,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           JSON.stringify({
             ok: false,
             error:
-              "Magic Hour request failed.",
-            details: error.message
+              "Magic Hour request failed."
           }),
           {
             status: 500,
@@ -821,8 +1110,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           JSON.stringify({
             ok: false,
             error:
-              "Magic Hour status request failed.",
-            details: error.message
+              "Magic Hour status request failed."
           }),
           {
             status: 500,
@@ -843,8 +1131,31 @@ if (verification.hostname !== "vamshikumar17.github.io") {
       request.method === "POST"
     ) {
       try {
-        const body = await request.json();
+        const bodyRead = await readRequestBodyLimited(request, 16384);
+        if (!bodyRead.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: bodyRead.error }),
+            { status: bodyRead.status, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        const rawBody = bodyRead.text;
+        let body;
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Request body must be valid JSON." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid JSON request object is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
         const prompt = String(body.prompt || "").trim();
+        const turnstileToken = String(body.turnstileToken || "").trim();
 
         if (!prompt || prompt.length > 1500) {
           return new Response(
@@ -862,21 +1173,107 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           );
         }
 
-        // This is a simulated job only.
-        // It does not generate a video or call any paid API.
+        if (!env.TURNSTILE_SECRET_KEY || !turnstileToken) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "A fresh security verification is required."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const verifyResponse = await fetch(
+          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({
+              secret: env.TURNSTILE_SECRET_KEY,
+              response: turnstileToken
+            })
+          }
+        );
+
+        if (!verifyResponse.ok) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification service is unavailable."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const verification = await verifyResponse.json();
+
+        if (!verification.success ||
+            verification.hostname !== "vamshikumar17.github.io") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification failed."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        if (!env.JOBS_KV) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job storage is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
         const jobId = crypto.randomUUID();
+        // Store only operational metadata; do not retain the user's prompt in KV.
+        const job = {
+          id: jobId,
+          status: "queued",
+          generation: false,
+          createdAt: new Date().toISOString(),
+          message: "Simulated job created. No video was generated and no credits were used."
+        };
+
+        await env.JOBS_KV.put(
+          `job:${jobId}`,
+          JSON.stringify(job),
+          { expirationTtl: 86400 }
+        );
 
         return new Response(
           JSON.stringify({
             ok: true,
-            job: {
-              id: jobId,
-              status: "queued",
-              prompt: prompt,
-              generation: false,
-              message:
-                "Simulated job created. No video was generated and no credits were used."
-            }
+            job
           }),
           {
             status: 202,
@@ -887,13 +1284,14 @@ if (verification.hostname !== "vamshikumar17.github.io") {
           }
         );
       } catch (error) {
+        console.error("Simulated job creation failed:", error);
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "Invalid request body."
+            error: "Could not create the simulated job."
           }),
           {
-            status: 400,
+            status: 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -902,6 +1300,98 @@ if (verification.hostname !== "vamshikumar17.github.io") {
         );
       }
     }
+
+    // =========================================================
+    // SIMULATED JOB STATUS — READS KV ONLY; NO VIDEO GENERATION
+    // =========================================================
+
+    if (
+      url.pathname === "/job-status" &&
+      request.method === "GET"
+    ) {
+      try {
+        if (!env.JOBS_KV) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job storage is not configured."
+            }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const jobId = String(url.searchParams.get("id") || "").trim();
+
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "A valid job ID is required."
+            }),
+            {
+              status: 400,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const job = await env.JOBS_KV.get(`job:${jobId}`, "json");
+
+        if (!job) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Job not found or expired."
+            }),
+            {
+              status: 404,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            job
+          }),
+          {
+            headers: {
+              "Content-Type": "application/json",
+              ...corsHeaders
+            }
+          }
+        );
+      } catch (error) {
+        console.error("Job status lookup failed:", error);
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "Could not retrieve job status."
+          }),
+          {
+            status: 500,
+            headers: {
+              "Content-Type": "application/json",
+              ...corsHeaders
+            }
+          }
+        );
+      }
+    }
+
     // =========================================================
     // DEFAULT RESPONSE
     // =========================================================

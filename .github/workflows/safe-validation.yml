@@ -1,0 +1,64 @@
+name: Safe code validation
+
+on:
+  push:
+    branches:
+      - "development/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-structure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Check Worker JavaScript syntax
+        run: node --check index.js
+
+      - name: Check inline frontend JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script\s*>", html, re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("No inline script blocks found")
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit("No inline JavaScript found")
+          Path("/tmp/frontend-inline.js").write_text("\n;\n".join(inline), encoding="utf-8")
+          print(f"Found {len(inline)} inline script block(s)")
+          PY
+          node --check /tmp/frontend-inline.js
+
+      - name: Run mocked Worker runtime smoke tests
+        run: node --test tests/worker-smoke.test.mjs
+
+      - name: Check Wrangler JSONC configuration
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("wrangler.jsonc").read_text(encoding="utf-8"))
+          assert config.get("name") == "old-mountain-daf9"
+          assert config.get("main") == "index.js"
+          assert any(
+              item.get("binding") == "JOBS_KV"
+              and item.get("id") == "88f5f73ddd204776b8ed8a84299e4fe5"
+              for item in config.get("kv_namespaces", [])
+          )
+          assert config.get("ai", {}).get("binding") == "AI"
+          print("Wrangler JSON and expected bindings verified")
+          PY

@@ -5,5 +5,11 @@
   "compatibility_date": "2026-09-20",
   "ai": {
     "binding": "AI"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "JOBS_KV",
+      "id": "88f5f73ddd204776b8ed8a84299e4fe5"
+    }
+  ]
 }
