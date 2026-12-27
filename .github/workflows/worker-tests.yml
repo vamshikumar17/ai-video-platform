@@ -28,4 +28,4 @@ jobs:
         run: node --check --input-type=module < index.js
 
       - name: Run dependency-free Worker route tests
-        run: node --test tests/worker-routes.test.mjs
+        run: node --test tests/*.test.mjs
