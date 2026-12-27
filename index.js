@@ -314,33 +314,6 @@ export default {
           );
         }
 
-        const turnstileToken =
-          String(body.turnstileToken || "").trim();
-
-        if (!turnstileToken) {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              error: "Security verification is required."
-            }),
-            {
-              status: 403,
-              headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-              }
-            }
-          );
-        }
-
-        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
-        if (!verified) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Security verification failed." }),
-            { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
-          );
-        }
-
         const prompt =
           typeof body.prompt === "string" ? body.prompt.trim() : "";
 
@@ -393,6 +366,33 @@ export default {
         const sound = body.sound || "default";
         const duration = body.duration || "default";
         const hasImage = body.hasImage === true;
+
+        const turnstileToken =
+          String(body.turnstileToken || "").trim();
+
+        if (!turnstileToken) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Security verification is required."
+            }),
+            {
+              status: 403,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
+        if (!verified) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Security verification failed." }),
+            { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         if (!env.AI_PLAN_LIMITER) {
           return new Response(
