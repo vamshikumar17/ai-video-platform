@@ -297,6 +297,69 @@ test("Generate route runs AI only after successful Turnstile verification for th
   }
 });
 
+test("Generate route rejects non-string prompts and invalid option values before Turnstile", async () => {
+  const cases = [
+    { prompt: { unexpected: true }, sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" },
+    { prompt: "Test", style: "unknown-style", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" },
+    { prompt: "Test", voice: ["female"], sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" },
+    { prompt: "Test", duration: "999", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" },
+    { prompt: "Test", hasImage: "true", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "token" }
+  ];
+
+  let externalCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    externalCalls++;
+    return new Response(JSON.stringify({ success: true, hostname: "vamshikumar17.github.io" }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+    });
+  };
+  try {
+    for (const body of cases) {
+      const response = await call("/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }, { TURNSTILE_SECRET_KEY: "dummy-secret" });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(externalCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Generate route validates prompt length before Turnstile or rate limiter", async () => {
+  let externalCalls = 0;
+  let limiterCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    externalCalls++;
+    return new Response(JSON.stringify({ success: true, hostname: "vamshikumar17.github.io" }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+    });
+  };
+  try {
+    const response = await call("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "x".repeat(1501),
+        sessionId: "550e8400-e29b-41d4-a716-446655440000",
+        turnstileToken: "token"
+      })
+    }, {
+      TURNSTILE_SECRET_KEY: "dummy-secret",
+      AI_PLAN_LIMITER: { limit: async () => { limiterCalls++; return { success: true }; } }
+    });
+    assert.equal(response.status, 400);
+    assert.equal(externalCalls, 0);
+    assert.equal(limiterCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Generate route rejects malformed anonymous session IDs before external verification", async () => {
   const response = await call("/generate", {
     method: "POST",
