@@ -341,6 +341,59 @@ export default {
           );
         }
 
+        const prompt =
+          typeof body.prompt === "string" ? body.prompt.trim() : "";
+
+        if (!prompt || prompt.length > 1500) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Prompt must contain 1–1500 characters."
+            }),
+            {
+              status: 400,
+              headers: {
+                "Content-Type": "application/json",
+                ...corsHeaders
+              }
+            }
+          );
+        }
+
+        const allowedOptions = {
+          style: ["", "cinematic", "cartoon", "anime", "realistic", "3d"],
+          voice: ["", "male", "female", "child"],
+          music: ["", "cinematic", "happy", "emotional", "adventure", "calm"],
+          sound: ["", "none", "nature", "city", "action", "magic", "funny"],
+          duration: ["", "5", "10", "15", "30"]
+        };
+
+        for (const [field, allowedValues] of Object.entries(allowedOptions)) {
+          const value = body[field] === undefined || body[field] === null
+            ? ""
+            : body[field];
+          if (typeof value !== "string" || !allowedValues.includes(value)) {
+            return new Response(
+              JSON.stringify({ ok: false, error: `Invalid ${field} selection.` }),
+              { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            );
+          }
+        }
+
+        if (body.hasImage !== undefined && typeof body.hasImage !== "boolean") {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Invalid image selection." }),
+            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
+
+        const style = body.style || "default";
+        const voice = body.voice || "default";
+        const music = body.music || "default";
+        const sound = body.sound || "default";
+        const duration = body.duration || "default";
+        const hasImage = body.hasImage === true;
+
         if (!env.AI_PLAN_LIMITER) {
           return new Response(
             JSON.stringify({ ok: false, error: "The AI service is temporarily unavailable. Please try again later." }),
@@ -353,43 +406,6 @@ export default {
           return new Response(
             JSON.stringify({ ok: false, error: "You've reached the request limit. Please wait a minute before trying again." }),
             { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60", ...corsHeaders } }
-          );
-        }
-
-        const prompt =
-          String(body.prompt || "").trim();
-
-        const style =
-          String(body.style || "default");
-
-        const voice =
-          String(body.voice || "default");
-
-        const music =
-          String(body.music || "default");
-
-        const sound =
-          String(body.sound || "default");
-
-        const duration =
-          String(body.duration || "default");
-
-        const hasImage =
-          Boolean(body.hasImage);
-
-        if (!prompt || prompt.length > 1500) {
-          return new Response(
-            JSON.stringify({
-              ok: false,
-              error: "Prompt is required."
-            }),
-            {
-              status: 400,
-              headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-              }
-            }
           );
         }
 
