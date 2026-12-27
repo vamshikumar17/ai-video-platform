@@ -824,33 +824,48 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const statusResponse = await fetch(
-          `https://api.magichour.ai/v1/video-projects/${encodeURIComponent(projectId)}`,
-          {
-            method: "GET",
-            headers: {
-              "Authorization":
-                `Bearer ${env.MAGIC_HOUR_API_KEY}`,
-              "Accept": "application/json"
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        let statusResponse;
+        try {
+          statusResponse = await fetch(
+            `https://api.magichour.ai/v1/video-projects/${encodeURIComponent(projectId)}`,
+            {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${env.MAGIC_HOUR_API_KEY}`,
+                "Accept": "application/json"
+              },
+              signal: controller.signal
             }
-          }
-        );
+          );
+        } finally {
+          clearTimeout(timeout);
+        }
 
-        const result =
-          await statusResponse.json();
+        if (!statusResponse.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Magic Hour status provider returned an error." }),
+            {
+              status: statusResponse.status >= 400 && statusResponse.status < 500 ? statusResponse.status : 502,
+              headers: { "Content-Type": "application/json", ...corsHeaders }
+            }
+          );
+        }
+
+        let result;
+        try {
+          result = await statusResponse.json();
+        } catch {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Magic Hour returned an invalid response." }),
+            { status: 502, headers: { "Content-Type": "application/json", ...corsHeaders } }
+          );
+        }
 
         return new Response(
-          JSON.stringify({
-            ok: statusResponse.ok,
-            project: result
-          }),
-          {
-            status: statusResponse.status,
-            headers: {
-              "Content-Type": "application/json",
-              ...corsHeaders
-            }
-          }
+          JSON.stringify({ ok: true, project: result }),
+          { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
         );
 
       } catch (error) {
