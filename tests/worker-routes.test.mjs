@@ -8,10 +8,10 @@ const workerModule = await import(
 );
 const worker = workerModule.default;
 
-async function call(path, options = {}) {
+async function call(path, options = {}, env = {}) {
   return worker.fetch(
     new Request("https://worker.test" + path, options),
-    {}
+    env
   );
 }
 
@@ -73,4 +73,40 @@ test("OPTIONS preflight remains available", async () => {
   const response = await call("/job-status", { method: "OPTIONS" });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "*");
+});
+
+
+test("POST /generate-video stays locked when its enable flag is absent", async () => {
+  const response = await call("/generate-video", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Video-Test-Secret": "test-secret"
+    },
+    body: JSON.stringify({ prompt: "Safety test", testGeneration: true })
+  }, { VIDEO_TEST_SECRET: "test-secret" });
+
+  assert.equal(response.status, 403);
+  const data = await response.json();
+  assert.equal(data.ok, false);
+  assert.match(data.error, /disabled/i);
+});
+
+test("POST /magic-hour-generate stays locked when its enable flag is absent", async () => {
+  const response = await call("/magic-hour-generate", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Video-Test-Secret": "test-secret"
+    },
+    body: JSON.stringify({ prompt: "Safety test" })
+  }, {
+    VIDEO_TEST_SECRET: "test-secret",
+    MAGIC_HOUR_API_KEY: "test-api-key"
+  });
+
+  assert.equal(response.status, 403);
+  const data = await response.json();
+  assert.equal(data.ok, false);
+  assert.match(data.error, /disabled/i);
 });
