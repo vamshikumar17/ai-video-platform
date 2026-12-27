@@ -246,7 +246,7 @@ export default {
             error: "Video generation failed."
           }),
           {
-            status: 500,
+            status: error.status || 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -457,7 +457,7 @@ Keep the answer practical for a future video-generation engine.
             error: "AI generation failed."
           }),
           {
-            status: 500,
+            status: error.status || 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -611,7 +611,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
             error: "Request validation failed."
           }),
           {
-            status: 400,
+            status: error.status || 400,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
@@ -790,7 +790,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
             error: "Magic Hour request failed."
           }),
           {
-            status: 500,
+            status: error.status || 500,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
