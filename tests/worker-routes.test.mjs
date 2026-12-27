@@ -375,7 +375,7 @@ test("Magic Hour status handles malformed provider responses and network failure
       const response = await call("/magic-hour-status?projectId=project-123", {
         headers: { "X-Video-Test-Secret": "secret" }
       }, { VIDEO_TEST_SECRET: "secret", MAGIC_HOUR_API_KEY: "dummy" });
-      assert.equal(response.status, 500);
+      assert.equal(response.status, i === 0 ? 502 : 500);
       const data = await response.json();
       assert.equal(JSON.stringify(data).includes("network detail"), false);
     }
