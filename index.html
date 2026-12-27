@@ -515,7 +515,8 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
 
         statusText.textContent =
             "Simulated Job ID: " + statusData.job.id +
-            " | Status: " + statusData.job.status +
+            " | Mock status only: " + statusData.job.status +
+            " (not stored or processed)" +
             " | No video generated. No credits used.";
 
     } catch (error) {
