@@ -287,6 +287,7 @@ test("Generate route runs AI only after successful Turnstile verification for th
       body: JSON.stringify({ prompt: "Test", turnstileToken: "fake-token" })
     }, {
       TURNSTILE_SECRET_KEY: "dummy-secret",
+      AI_PLAN_LIMITER: { limit: async () => ({ success: true }) },
       AI: { run: async () => { aiCalls++; return { response: "Mock plan" }; } }
     });
     assert.equal(response.status, 200);
@@ -295,6 +296,72 @@ test("Generate route runs AI only after successful Turnstile verification for th
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Generate route rejects malformed anonymous session IDs before external verification", async () => {
+  const response = await call("/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "Test", sessionId: "not-a-uuid", turnstileToken: "fake-token" })
+  }, { TURNSTILE_SECRET_KEY: "dummy-secret" });
+  assert.equal(response.status, 400);
+});
+
+test("Generate route returns a friendly 429 before calling Workers AI when the session limit is reached", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  let limiterKey = "";
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: true, hostname: "vamshikumar17.github.io"
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const sessionId = "550e8400-e29b-41d4-a716-446655440000";
+    const response = await call("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId, turnstileToken: "fake-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "dummy-secret",
+      AI_PLAN_LIMITER: { limit: async ({ key }) => { limiterKey = key; return { success: false }; } },
+      AI: { run: async () => { aiCalls++; return { response: "should not run" }; } }
+    });
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "60");
+    assert.equal(limiterKey, "generate:" + sessionId);
+    assert.equal(aiCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("100 distinct anonymous sessions can pass the mocked limiter concurrently", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  const keys = [];
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: true, hostname: "vamshikumar17.github.io"
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const requests = Array.from({ length: 100 }, (_, index) => {
+      const sessionId = `550e8400-e29b-41d4-a716-${String(0x8000 + index).padStart(4,"0")}-446655440000`;
+      return call("/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Mock load test", sessionId, turnstileToken: "fake-token" })
+      }, {
+        TURNSTILE_SECRET_KEY: "dummy-secret",
+        AI_PLAN_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true }; } },
+        AI: { run: async () => { aiCalls++; return { response: "Mock plan" }; } }
+      });
+    });
+    const responses = await Promise.all(requests);
+    assert.equal(responses.filter(response => response.status === 200).length, 100);
+    assert.equal(aiCalls, 100);
+    assert.equal(new Set(keys).size, 100);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 
 
 test("Both Turnstile-protected routes fail closed on hostname mismatch", async () => {
