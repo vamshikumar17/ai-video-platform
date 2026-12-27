@@ -39,7 +39,7 @@ test("GET /job-status returns an explicitly simulated response for UUID v4", asy
   assert.equal(data.job.simulated, true);
   assert.equal(data.job.generation, false);
   assert.equal(data.job.persistent, false);
-  assert.match(data.job.message, /No video was generated/);
+  assert.match(data.job.message, /no video was generated/i);
 });
 
 test("POST /create-job returns a simulated UUID v4 without generating video", async () => {
