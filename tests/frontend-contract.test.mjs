@@ -29,3 +29,8 @@ test("frontend simulated-job flow matches Worker route contract", () => {
   assert.match(html, /not stored or processed/);
   assert.match(html, /No video generated\. No credits used\./);
 });
+
+test("frontend footer uses valid semantic markup", () => {
+  assert.match(html, /<footer>\s*AI Video Studio © 2026\s*<\/footer>/);
+  assert.doesNotMatch(html, /<\/>\s*AI Video Studio © 2026/);
+});
