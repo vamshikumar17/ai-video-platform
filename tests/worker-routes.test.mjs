@@ -295,3 +295,89 @@ test("Generate route runs AI only after successful Turnstile verification for th
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Both Turnstile-protected routes fail closed on hostname mismatch", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ success: true, hostname: "attacker.example" }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+    });
+  };
+  try {
+    for (const [path, body] of [
+      ["/generate", { prompt: "Test", turnstileToken: "token" }],
+      ["/create-video-check", { prompt: "Test", turnstileToken: "token" }]
+    ]) {
+      const response = await call(path, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+      }, { TURNSTILE_SECRET_KEY: "dummy" });
+      assert.equal(response.status, 403);
+    }
+    assert.equal(calls, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Both Turnstile routes reject provider HTTP and malformed JSON responses without running AI", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  const replies = [
+    new Response("upstream unavailable", { status: 503 }),
+    new Response("not-json", { status: 200 })
+  ];
+  globalThis.fetch = async () => replies.shift();
+  try {
+    const response = await call("/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", turnstileToken: "token" })
+    }, { TURNSTILE_SECRET_KEY: "dummy", AI: { run: async () => { aiCalls++; return {}; } } });
+    assert.equal(response.status, 403);
+    const check = await call("/create-video-check", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", turnstileToken: "token" })
+    }, { TURNSTILE_SECRET_KEY: "dummy" });
+    assert.equal(check.status, 403);
+    assert.equal(aiCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Magic Hour status handles provider HTTP errors without leaking provider body", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ secret: "do-not-leak" }), {
+    status: 502, headers: { "Content-Type": "application/json" }
+  });
+  try {
+    const response = await call("/magic-hour-status?projectId=project-123", {
+      headers: { "X-Video-Test-Secret": "secret" }
+    }, { VIDEO_TEST_SECRET: "secret", MAGIC_HOUR_API_KEY: "dummy" });
+    assert.equal(response.status, 502);
+    const data = await response.json();
+    assert.equal(data.ok, false);
+    assert.equal(JSON.stringify(data).includes("do-not-leak"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Magic Hour status handles malformed provider responses and network failures safely", async () => {
+  const originalFetch = globalThis.fetch;
+  const replies = [
+    new Response("not-json", { status: 200 }),
+    new Error("network detail must not leak")
+  ];
+  globalThis.fetch = async () => {
+    const item = replies.shift();
+    if (item instanceof Error) throw item;
+    return item;
+  };
+  try {
+    for (let i = 0; i < 2; i++) {
+      const response = await call("/magic-hour-status?projectId=project-123", {
+        headers: { "X-Video-Test-Secret": "secret" }
+      }, { VIDEO_TEST_SECRET: "secret", MAGIC_HOUR_API_KEY: "dummy" });
+      assert.equal(response.status, 500);
+      const data = await response.json();
+      assert.equal(JSON.stringify(data).includes("network detail"), false);
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
