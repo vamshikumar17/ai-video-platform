@@ -381,6 +381,15 @@ test("AI plan route rejects prompts over 1500 characters before AI call", async 
   assert.equal(aiCalls, 0);
 });
 
+test("frontend resets the AI-plan Turnstile token after success or failure", async () => {
+  const html = await readFile("index.html", "utf8");
+  assert.match(
+    html,
+    /finally\s*\{[\s\S]*?turnstile\.reset\(\);[\s\S]*?generationInProgress = false;/
+  );
+  assert.match(html, /Could not reset Turnstile after the AI plan attempt/);
+});
+
 test("frontend resets Turnstile after consuming a simulated-job token", async () => {
   const html = await readFile("index.html", "utf8");
   assert.match(
