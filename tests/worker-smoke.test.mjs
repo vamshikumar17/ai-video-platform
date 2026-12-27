@@ -326,10 +326,11 @@ test("frontend provides an accessible image-size error and preview failure handl
   assert.match(html, /imagePreview[\s\S]*?addEventListener\("error"/);
 });
 
-test("simulated job is written to KV and can be read back", async () => {
+test("simulated job is written to KV with a 24-hour TTL and can be read back", async () => {
   const values = new Map();
+  let putOptions;
   const kv = {
-    async put(key, value) { values.set(key, value); },
+    async put(key, value, options) { values.set(key, value); putOptions = options; },
     async get(key) { return values.has(key) ? JSON.parse(values.get(key)) : null; }
   };
   const worker = makeWorker(turnstileOK);
@@ -339,6 +340,8 @@ test("simulated job is written to KV and can be read back", async () => {
     body: { prompt: "A harmless simulated job", turnstileToken: "one-time-test-token" }
   }), { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
   assert.equal(created.status, 202);
+  assert.equal(created.headers.get("Cache-Control"), "no-store");
+  assert.equal(putOptions.expirationTtl, 86400);
   const createdData = await created.json();
   assert.equal(createdData.ok, true);
   assert.equal(createdData.job.generation, false);
@@ -349,6 +352,7 @@ test("simulated job is written to KV and can be read back", async () => {
     origin: allowedOrigin
   }), { JOBS_KV: kv });
   assert.equal(status.status, 200);
+  assert.equal(status.headers.get("Cache-Control"), "no-store");
   const statusData = await status.json();
   assert.equal(statusData.job.id, createdData.job.id);
   assert.equal(statusData.job.status, "queued");
@@ -498,4 +502,15 @@ test("streaming body reader rejects invalid UTF-8 safely", async () => {
   }), { TURNSTILE_SECRET_KEY: "test-secret" });
   assert.equal(response.status, 400);
   assert.equal(outboundCalls, 0);
+});
+
+
+test("job status rejects malformed UUIDs without reading KV", async () => {
+  let reads = 0;
+  const worker = makeWorker();
+  const response = await worker.fetch(request("/job-status?id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), {
+    JOBS_KV: { async get() { reads++; return null; } }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(reads, 0);
 });
