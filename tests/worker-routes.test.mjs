@@ -261,7 +261,7 @@ test("Generate route rejects failed Turnstile verification without calling Worke
     const response = await call("/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "Test", turnstileToken: "fake-token" })
+      body: JSON.stringify({ prompt: "Test", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "fake-token" })
     }, {
       TURNSTILE_SECRET_KEY: "dummy-secret",
       AI: { run: async () => { aiCalls++; return { response: "should not run" }; } }
@@ -284,7 +284,7 @@ test("Generate route runs AI only after successful Turnstile verification for th
     const response = await call("/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "Test", turnstileToken: "fake-token" })
+      body: JSON.stringify({ prompt: "Test", sessionId: "550e8400-e29b-41d4-a716-446655440000", turnstileToken: "fake-token" })
     }, {
       TURNSTILE_SECRET_KEY: "dummy-secret",
       AI_PLAN_LIMITER: { limit: async () => ({ success: true }) },
