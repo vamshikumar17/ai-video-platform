@@ -6,7 +6,7 @@ import vm from "node:vm";
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 test("frontend inline JavaScript has valid syntax", () => {
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/gi)]
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)]
     .map(match => match[1].trim())
     .filter(Boolean);
 
@@ -20,12 +20,12 @@ test("frontend inline JavaScript has valid syntax", () => {
 });
 
 test("frontend simulated-job flow matches Worker route contract", () => {
-  assert.match(html, /\\/create-job/);
-  assert.match(html, /\\/job-status\\?id=/);
-  assert.match(html, /createData\\.job\\?\\.id/);
-  assert.match(html, /statusData\\.job\\.id/);
-  assert.match(html, /statusData\\.job\\.status/);
+  assert.match(html, /\/create-job/);
+  assert.match(html, /\/job-status\?id=/);
+  assert.match(html, /createData\.job\?\.id/);
+  assert.match(html, /statusData\.job\.id/);
+  assert.match(html, /statusData\.job\.status/);
   assert.match(html, /Mock status only: /);
   assert.match(html, /not stored or processed/);
-  assert.match(html, /No video generated\\. No credits used\\./);
+  assert.match(html, /No video generated\. No credits used\./);
 });
