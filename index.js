@@ -982,7 +982,7 @@ if (verification.hostname !== "vamshikumar17.github.io") {
             error: "Invalid request body."
           }),
           {
-            status: 400,
+            status: error.status || 400,
             headers: {
               "Content-Type": "application/json",
               ...corsHeaders
