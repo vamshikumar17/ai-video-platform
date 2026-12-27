@@ -381,6 +381,17 @@ test("AI plan route rejects prompts over 1500 characters before AI call", async 
   assert.equal(aiCalls, 0);
 });
 
+test("frontend resets Turnstile after consuming a simulated-job token", async () => {
+  const html = await readFile("index.html", "utf8");
+  assert.match(
+    html,
+    /resolve\(token\);[\s\S]*?turnstile\.reset\(\);[\s\S]*?return;/
+  );
+  assert.match(html, /Security verification timed out/);
+  assert.match(html, /Security check expired/);
+  assert.match(html, /Security verification failed to load/);
+});
+
 test("frontend provides an accessible image-size error and preview failure handling", async () => {
   const html = await readFile("index.html", "utf8");
   assert.match(html, /id="imageStatus"[^>]*aria-live="polite"/);
