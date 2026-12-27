@@ -1036,12 +1036,13 @@ Keep the answer practical for a future video-generation engine.
           ok: true,
           job: {
             id: jobId,
-            status: "queued",
+            status: "not-tracked",
             simulated: true,
+            exists: false,
             generation: false,
             persistent: false,
             message:
-              "Simulated status response only. No job is stored or processed, no video was generated, and no credits were used."
+              "This development endpoint does not store or track jobs. The ID format is valid, but job existence and processing cannot be confirmed. No video was generated and no credits were used."
           }
         }),
         {
