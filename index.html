@@ -392,7 +392,28 @@
 footer
 <script>
 
+    let aiPlanRequestInProgress = false;
+    let fallbackAnonymousSessionId = null;
+
+    function getAnonymousSessionId() {
+        const storageKey = "ai-video-studio-session-v1";
+        try {
+            let id = localStorage.getItem(storageKey);
+            if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+                id = crypto.randomUUID();
+                localStorage.setItem(storageKey, id);
+            }
+            return id;
+        } catch {
+            if (!fallbackAnonymousSessionId) {
+                fallbackAnonymousSessionId = crypto.randomUUID();
+            }
+            return fallbackAnonymousSessionId;
+        }
+    }
+
     function generateVideo() {
+    if (aiPlanRequestInProgress) return;
 
     const prompt = document
         .getElementById("prompt")
@@ -416,12 +437,17 @@ const hasImage = imageInput.files.length > 0;
 
         return;
     }
+if (typeof turnstile === "undefined") {
+    alert("Security verification is not available. Please refresh the page and try again.");
+    return;
+}
 const turnstileResponse = turnstile.getResponse();
 
 if (!turnstileResponse) {
     alert("Please complete the security check.");
     return;
 }
+    aiPlanRequestInProgress = true;
     status.style.display = "block";
 document.getElementById("aiPlan").style.display = "none";
 document.getElementById("validateVideoButton").style.display = "none";
@@ -448,7 +474,8 @@ document.getElementById("createVideoButton").style.display = "none";
             sound: sound,
             duration: duration,
             hasImage: hasImage,
-turnstileToken: turnstileResponse
+            sessionId: getAnonymousSessionId(),
+            turnstileToken: turnstileResponse
         })
     })
     .then(response => response.json())
@@ -473,7 +500,10 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
     statusText.textContent =
         "We couldn't connect to the AI service. Please check your internet connection and try again.";
     console.error("AI plan request failed:", error);
-});
+})
+    .finally(() => {
+        aiPlanRequestInProgress = false;
+    });
 }
     async function connectSimulatedJob(prompt) {
     const statusText = document.getElementById("statusText");
