@@ -967,11 +967,13 @@ Keep the answer practical for a future video-generation engine.
             ok: true,
             job: {
               id: jobId,
-              status: "queued",
-              prompt: prompt,
+              status: "not-tracked",
+              simulated: true,
+              exists: false,
               generation: false,
+              persistent: false,
               message:
-                "Simulated job created. No video was generated and no credits were used."
+                "A temporary simulated ID was issued. No job record was stored or tracked. No video was generated and no credits were used."
             }
           }),
           {
