@@ -19,15 +19,15 @@ test("frontend inline JavaScript has valid syntax", () => {
   }
 });
 
-test("frontend simulated-job flow matches Worker route contract", () => {
-  assert.match(html, /\/create-job/);
-  assert.match(html, /\/job-status\?id=/);
-  assert.match(html, /createData\.job\?\.id/);
-  assert.match(html, /statusData\.job\.id/);
-  assert.match(html, /statusData\.job\.status/);
-  assert.match(html, /Mock status only: /);
-  assert.match(html, /not stored or processed/);
+test("frontend refreshes Turnstile before creating a persistent simulated job", () => {
+  assert.match(html, /pendingSimulatedJobPrompt = prompt/);
+  assert.match(html, /turnstile\.reset\(\)/);
+  assert.match(html, /createSimulatedJob\(prompt, token\)/);
+  assert.match(html, /turnstileToken: turnstileToken/);
+  assert.match(html, /persistent !== true/);
+  assert.match(html, /Metadata expires in 24 hours/);
   assert.match(html, /No video generated\. No credits used\./);
+  assert.doesNotMatch(html, /\/job-status\?id=/);
 });
 
 test("frontend footer uses valid semantic markup", () => {
