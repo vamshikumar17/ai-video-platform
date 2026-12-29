@@ -987,8 +987,15 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
+        // Prefer Cloudflare's edge-provided client IP so changing a
+        // browser-generated session ID cannot trivially reset this limit.
+        // Fall back to the validated session ID in local/test environments.
+        const clientIp = request.headers.get("CF-Connecting-IP");
+        const jobRateLimitKey = clientIp
+          ? `create-job:ip:${clientIp}`
+          : `create-job:session:${sessionId}`;
         const jobRateLimit = await env.AI_PLAN_LIMITER.limit({
-          key: `create-job:${sessionId}`
+          key: jobRateLimitKey
         });
         if (!jobRateLimit.success) {
           return new Response(
