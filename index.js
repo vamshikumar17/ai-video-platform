@@ -928,85 +928,99 @@ Keep the answer practical for a future video-generation engine.
     // SIMULATED VIDEO JOB — NO VIDEO GENERATION
     // =========================================================
 
+    // =========================================================
+    // SIMULATED VIDEO JOB — PERSISTENT METADATA ONLY
+    // No video generation, Workers AI, or paid API is used here.
+    // =========================================================
+
     if (
       url.pathname === "/create-job" &&
       request.method === "POST"
     ) {
       try {
-        const body = await readJsonBody(request);
-        if (!body || typeof body !== "object" || Array.isArray(body)) {
+        if (!env.TURNSTILE_SECRET_KEY) {
           return new Response(
-            JSON.stringify({ ok: false, error: "A JSON object is required." }),
-            { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+            JSON.stringify({ ok: false, error: "Security verification is not configured." }),
+            { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
           );
         }
+
+        const body = await readJsonBody(request);
         const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+        const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
+        const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
         if (!prompt || prompt.length > 1500) {
           return new Response(
-            JSON.stringify({
-              ok: false,
-              error: "Prompt must contain 1–1500 characters."
-            }),
-            {
-              status: 400,
-              headers: {
-                "Content-Type": "application/json",
-                ...corsHeaders
-              }
-            }
+            JSON.stringify({ ok: false, error: "Prompt must contain 1–1500 characters." }),
+            { status: 400, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+        if (!uuidV4Pattern.test(sessionId)) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A valid session ID is required." }),
+            { status: 400, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+        if (!turnstileToken) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "A fresh security verification is required." }),
+            { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
           );
         }
 
-        // This is a simulated job only.
-        // It does not generate a video or call any paid API.
+        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
+        if (!verified) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Security verification failed. Please complete the check again." }),
+            { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+
+        if (!env.JOBS_KV) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Job storage is not configured." }),
+            { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+
         const jobId = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        // Store operational metadata only. Never persist the user's prompt.
+        const job = {
+          version: 1,
+          id: jobId,
+          status: "queued",
+          simulated: true,
+          exists: true,
+          generation: false,
+          persistent: true,
+          createdAt,
+          expiresInSeconds: 86400,
+          message: "Simulated job metadata was saved. No video was generated and no credits were used."
+        };
+
+        await env.JOBS_KV.put(
+          `job:${jobId}`,
+          JSON.stringify(job),
+          { expirationTtl: 86400 }
+        );
 
         return new Response(
-          JSON.stringify({
-            ok: true,
-            job: {
-              id: jobId,
-              status: "not-tracked",
-              simulated: true,
-              exists: false,
-              generation: false,
-              persistent: false,
-              message:
-                "A temporary simulated ID was issued. No job record was stored or tracked. No video was generated and no credits were used."
-            }
-          }),
-          {
-            status: 202,
-            headers: {
-              "Content-Type": "application/json",
-              ...corsHeaders
-            }
-          }
+          JSON.stringify({ ok: true, job }),
+          { status: 202, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
         );
       } catch (error) {
         return new Response(
-          JSON.stringify({
-            ok: false,
-            error: "Invalid request body."
-          }),
-          {
-            status: error.status || 400,
-            headers: {
-              "Content-Type": "application/json",
-              ...corsHeaders
-            }
-          }
+          JSON.stringify({ ok: false, error: error.status ? error.message : "Could not create the simulated job." }),
+          { status: error.status || 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
         );
       }
     }
+
     // =========================================================
-    // SIMULATED JOB STATUS — NO PERSISTENT STORAGE
-    //
-    // This is a stateless development endpoint. It validates the
-    // simulated job ID format and returns a mock queued status.
-    // It does not prove that a job is stored or being processed.
-    // No video generation, Workers AI, or paid API is used.
+    // SIMULATED JOB STATUS — READS PERSISTED METADATA ONLY
     // =========================================================
 
     if (
@@ -1014,47 +1028,61 @@ Keep the answer practical for a future video-generation engine.
       request.method === "GET"
     ) {
       const jobId = String(url.searchParams.get("id") || "").trim();
-      const uuidV4Pattern =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
       if (!uuidV4Pattern.test(jobId)) {
         return new Response(
-          JSON.stringify({
-            ok: false,
-            error: "A valid simulated job ID is required."
-          }),
-          {
-            status: 400,
-            headers: {
-              "Content-Type": "application/json",
-              ...corsHeaders
-            }
-          }
+          JSON.stringify({ ok: false, error: "A valid job ID is required." }),
+          { status: 400, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+        );
+      }
+      if (!env.JOBS_KV) {
+        return new Response(
+          JSON.stringify({ ok: false, error: "Job storage is not configured." }),
+          { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
         );
       }
 
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          job: {
-            id: jobId,
-            status: "not-tracked",
-            simulated: true,
-            exists: false,
-            generation: false,
-            persistent: false,
-            message:
-              "This development endpoint does not store or track jobs. The ID format is valid, but job existence and processing cannot be confirmed. No video was generated and no credits were used."
-          }
-        }),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json",
-            ...corsHeaders
-          }
+      try {
+        const job = await env.JOBS_KV.get(`job:${jobId}`, "json");
+        if (job === null) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Job not found or expired." }),
+            { status: 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
         }
-      );
+
+        const validRecord =
+          job && typeof job === "object" &&
+          job.version === 1 &&
+          job.id === jobId &&
+          job.status === "queued" &&
+          job.simulated === true &&
+          job.exists === true &&
+          job.generation === false &&
+          job.persistent === true &&
+          typeof job.createdAt === "string" &&
+          Number.isFinite(Date.parse(job.createdAt)) &&
+          job.expiresInSeconds === 86400 &&
+          typeof job.message === "string";
+
+        if (!validRecord) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Stored job data is invalid." }),
+            { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({ ok: true, job }),
+          { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+        );
+      } catch {
+        return new Response(
+          JSON.stringify({ ok: false, error: "Could not retrieve job status." }),
+          { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+        );
+      }
     }
 
     // =========================================================
