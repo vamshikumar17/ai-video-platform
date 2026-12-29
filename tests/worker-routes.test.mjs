@@ -97,7 +97,7 @@ test("POST /create-job stores metadata for 24 hours without storing the prompt",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt, sessionId: validSessionId, turnstileToken: "fresh-token" })
-    }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
+    }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv, AI_PLAN_LIMITER: { async limit() { return { success: true }; } } });
     const data = await response.json();
     assert.equal(response.status, 202);
     assert.equal(data.ok, true);
@@ -156,14 +156,63 @@ test("POST /create-job handles missing KV binding and KV write failure", async (
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
     };
-    const missing = await call("/create-job", options, { TURNSTILE_SECRET_KEY: "test-secret" });
+    const missing = await call("/create-job", options, { TURNSTILE_SECRET_KEY: "test-secret", AI_PLAN_LIMITER: { async limit() { return { success: true }; } } });
     assert.equal(missing.status, 503);
     const failed = await call("/create-job", options, {
       TURNSTILE_SECRET_KEY: "test-secret",
+      AI_PLAN_LIMITER: { async limit() { return { success: true }; } },
       JOBS_KV: { async put() { throw new Error("private KV failure"); } }
     });
     assert.equal(failed.status, 500);
     assert.doesNotMatch(await failed.text(), /private KV failure/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST /create-job rate limits after Turnstile and before KV writes", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = turnstileSuccess;
+  let limiterCalls = 0;
+  let kvWrites = 0;
+  try {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      AI_PLAN_LIMITER: { async limit({ key }) {
+        limiterCalls++;
+        assert.equal(key, "create-job:" + validSessionId);
+        return { success: false };
+      } },
+      JOBS_KV: { async put() { kvWrites++; } }
+    });
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "60");
+    assert.equal(limiterCalls, 1);
+    assert.equal(kvWrites, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST /create-job fails closed when the native limiter is unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = turnstileSuccess;
+  let kvWrites = 0;
+  try {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      JOBS_KV: { async put() { kvWrites++; } }
+    });
+    assert.equal(response.status, 503);
+    assert.equal(kvWrites, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
