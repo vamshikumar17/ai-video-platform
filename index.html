@@ -504,58 +504,63 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
         aiPlanRequestInProgress = false;
     });
 }
-    async function connectSimulatedJob(prompt) {
-    const statusText = document.getElementById("statusText");
+    function connectSimulatedJob(prompt) {
+        const statusText = document.getElementById("statusText");
 
-    try {
-        statusText.textContent = "Creating simulated job...";
+        if (typeof turnstile === "undefined") {
+            statusText.textContent = "AI plan ready. Security verification is unavailable, so the job record was not created.";
+            return;
+        }
 
-        const createResponse = await fetch(
-            "https://old-mountain-daf9.vamshikumar685.workers.dev/create-job",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ prompt: prompt })
+        pendingSimulatedJobPrompt = prompt;
+        turnstileTokenValue = "";
+        statusText.textContent = "AI plan ready. Complete the refreshed security check to save your simulated job record.";
+        turnstile.reset();
+    }
+
+    async function createSimulatedJob(prompt, turnstileToken) {
+        const statusText = document.getElementById("statusText");
+
+        try {
+            statusText.textContent = "Saving simulated job metadata...";
+
+            const response = await fetch(
+                "https://old-mountain-daf9.vamshikumar685.workers.dev/create-job",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        sessionId: getAnonymousSessionId(),
+                        turnstileToken: turnstileToken
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.ok || !data.job?.id || data.job.persistent !== true) {
+                throw new Error(data.error || "Could not save simulated job metadata.");
             }
-        );
 
-        const createData = await createResponse.json();
-
-        if (!createResponse.ok || !createData.ok || !createData.job?.id) {
-            throw new Error(createData.error || "Could not create simulated job.");
+            statusText.textContent =
+                "Simulated Job ID: " + data.job.id +
+                " | Saved status: " + data.job.status +
+                " | Metadata expires in 24 hours." +
+                " | No video generated. No credits used.";
+        } catch (error) {
+            statusText.textContent =
+                "AI plan ready, but the simulated job record could not be saved: " +
+                error.message;
+            console.error("Simulated job creation error:", error);
+        } finally {
+            turnstileTokenValue = "";
+            if (typeof turnstile !== "undefined") {
+                turnstile.reset();
+            }
         }
-
-        const jobId = createData.job.id;
-
-        statusText.textContent = "Checking simulated job status...";
-
-        const statusResponse = await fetch(
-            "https://old-mountain-daf9.vamshikumar685.workers.dev/job-status?id=" +
-            encodeURIComponent(jobId)
-        );
-
-        const statusData = await statusResponse.json();
-
-        if (!statusResponse.ok || !statusData.ok) {
-            throw new Error(statusData.error || "Could not check job status.");
-        }
-
-        statusText.textContent =
-            "Simulated Job ID: " + statusData.job.id +
-            " | Mock status only: " + statusData.job.status +
-            " (not stored or processed)" +
-            " | No video generated. No credits used.";
-
-    } catch (error) {
-        statusText.textContent =
-            "AI plan ready, but simulated job status could not be checked: " +
-            error.message;
-
-        console.error("Simulated job error:", error);
     }
-    }
+
 function addImage() {
     document.getElementById("imageInput").click();
 }
@@ -574,8 +579,17 @@ function handleImage(event) {
 }
 let turnstileTokenValue = "";
 let validationWaitingForToken = false;
+let pendingSimulatedJobPrompt = "";
+
 function onTurnstileSuccess(token) {
     turnstileTokenValue = token;
+
+    if (pendingSimulatedJobPrompt) {
+        const prompt = pendingSimulatedJobPrompt;
+        pendingSimulatedJobPrompt = "";
+        createSimulatedJob(prompt, token);
+        return;
+    }
 
     if (validationWaitingForToken) {
         validationWaitingForToken = false;
