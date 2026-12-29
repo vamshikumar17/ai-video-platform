@@ -198,6 +198,30 @@ test("POST /create-job rate limits after Turnstile and before KV writes", async 
   }
 });
 
+test("POST /create-job keys its limiter by Cloudflare client IP when available", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = turnstileSuccess;
+  let observedKey = "";
+  try {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "203.0.113.10"
+      },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
+    }, {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      AI_PLAN_LIMITER: { async limit({ key }) { observedKey = key; return { success: true }; } },
+      JOBS_KV: memoryKV()
+    });
+    assert.equal(response.status, 202);
+    assert.equal(observedKey, "create-job:ip:203.0.113.10");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("POST /create-job fails closed when the native limiter is unavailable", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = turnstileSuccess;
