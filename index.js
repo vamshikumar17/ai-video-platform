@@ -978,6 +978,25 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
+        // Reuse the existing native limiter with a separate key namespace.
+        // This does not consume the AI-plan route's per-session counter.
+        if (!env.AI_PLAN_LIMITER) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Job creation is temporarily unavailable." }),
+            { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+
+        const jobRateLimit = await env.AI_PLAN_LIMITER.limit({
+          key: `create-job:${sessionId}`
+        });
+        if (!jobRateLimit.success) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Too many job requests. Please wait a minute before trying again." }),
+            { status: 429, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", ...corsHeaders } }
+          );
+        }
+
         if (!env.JOBS_KV) {
           return new Response(
             JSON.stringify({ ok: false, error: "Job storage is not configured." }),
