@@ -334,7 +334,7 @@ test("Simulated job creation rejects non-object JSON and non-string prompts", as
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body
-    });
+    }, { TURNSTILE_SECRET_KEY: "test-secret" });
     assert.equal(response.status, 400);
   }
 });
@@ -344,7 +344,7 @@ test("Simulated job creation rejects prompts longer than 1500 characters", async
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt: "x".repeat(1501) })
-  });
+  }, { TURNSTILE_SECRET_KEY: "test-secret" });
   assert.equal(response.status, 400);
 });
 
@@ -360,7 +360,7 @@ test("JSON routes reject missing or incorrect content type", async () => {
   const response = await call("/create-job", {
     method: "POST",
     body: JSON.stringify({ prompt: "test" })
-  });
+  }, { TURNSTILE_SECRET_KEY: "test-secret" });
   assert.equal(response.status, 415);
 });
 
@@ -369,7 +369,7 @@ test("JSON routes reject oversized request bodies", async () => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt: "x".repeat(17000) })
-  });
+  }, { TURNSTILE_SECRET_KEY: "test-secret" });
   assert.equal(response.status, 413);
 });
 
