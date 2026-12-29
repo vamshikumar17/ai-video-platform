@@ -15,65 +15,181 @@ async function call(path, options = {}, env = {}) {
   );
 }
 
-test("GET /job-status rejects a missing ID", async () => {
-  const response = await call("/job-status");
-  assert.equal(response.status, 400);
-  assert.equal((await response.json()).ok, false);
+const validJobId = "550e8400-e29b-41d4-a716-446655440000";
+const validSessionId = "550e8400-e29b-41d4-a716-446655440001";
+const turnstileSuccess = async () => new Response(JSON.stringify({
+  success: true,
+  hostname: "vamshikumar17.github.io"
+}), { status: 200, headers: { "Content-Type": "application/json" } });
+
+function memoryKV() {
+  const values = new Map();
+  return {
+    values,
+    async put(key, value, options) {
+      values.set(key, { value, options });
+    },
+    async get(key, type) {
+      const item = values.get(key);
+      if (!item) return null;
+      return type === "json" ? JSON.parse(item.value) : item.value;
+    }
+  };
+}
+
+test("GET /job-status rejects missing and malformed IDs before KV access", async () => {
+  let reads = 0;
+  const env = { JOBS_KV: { async get() { reads++; return null; } } };
+  for (const path of ["/job-status", "/job-status?id=not-a-uuid"]) {
+    const response = await call(path, {}, env);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(reads, 0);
 });
 
-test("GET /job-status rejects a malformed ID", async () => {
-  const response = await call("/job-status?id=not-a-uuid");
-  assert.equal(response.status, 400);
-  assert.equal((await response.json()).ok, false);
-});
-
-test("GET /job-status returns an explicitly simulated response for UUID v4", async () => {
-  const id = "550e8400-e29b-41d4-a716-446655440000";
-  const response = await call("/job-status?id=" + id);
+test("GET /job-status returns only a valid persisted simulated job", async () => {
+  const kv = memoryKV();
+  const job = {
+    version: 1, id: validJobId, status: "queued", simulated: true,
+    exists: true, generation: false, persistent: true,
+    createdAt: new Date().toISOString(), expiresInSeconds: 86400,
+    message: "Simulated job metadata was saved. No video was generated and no credits were used."
+  };
+  await kv.put("job:" + validJobId, JSON.stringify(job), { expirationTtl: 86400 });
+  const response = await call("/job-status?id=" + validJobId, {}, { JOBS_KV: kv });
   const data = await response.json();
-
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
-  assert.equal(data.job.id, id);
-  assert.equal(data.job.status, "not-tracked");
-  assert.equal(data.job.simulated, true);
-  assert.equal(data.job.exists, false);
-  assert.equal(data.job.generation, false);
-  assert.equal(data.job.persistent, false);
-  assert.match(data.job.message, /does not store or track jobs/i);
-  assert.match(data.job.message, /no video was generated/i);
+  assert.deepEqual(data.job, job);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
 });
 
-test("POST /create-job returns a simulated UUID v4 without generating video", async () => {
-  const response = await call("/create-job", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: "Test prompt" })
+test("GET /job-status returns 404 for missing or expired records", async () => {
+  const response = await call("/job-status?id=" + validJobId, {}, {
+    JOBS_KV: { async get() { return null; } }
   });
-  const data = await response.json();
-
-  assert.equal(response.status, 202);
-  assert.equal(data.ok, true);
-  assert.match(
-    data.job.id,
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-  );
-  assert.equal(data.job.status, "not-tracked");
-  assert.equal(data.job.simulated, true);
-  assert.equal(data.job.exists, false);
-  assert.equal(data.job.generation, false);
-  assert.equal(data.job.persistent, false);
-  assert.match(data.job.message, /no job record was stored or tracked/i);
-  assert.match(data.job.message, /no video was generated/i);
+  assert.equal(response.status, 404);
 });
 
-test("POST /create-job rejects an empty prompt", async () => {
-  const response = await call("/create-job", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: "   " })
+test("GET /job-status rejects malformed stored records", async () => {
+  const response = await call("/job-status?id=" + validJobId, {}, {
+    JOBS_KV: { async get() { return { id: validJobId, status: "complete", prompt: "private" }; } }
   });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 500);
+  assert.match((await response.json()).error, /invalid/i);
+});
+
+test("GET /job-status handles KV read failures without leaking details", async () => {
+  const response = await call("/job-status?id=" + validJobId, {}, {
+    JOBS_KV: { async get() { throw new Error("private KV internals"); } }
+  });
+  assert.equal(response.status, 500);
+  assert.doesNotMatch(await response.text(), /private KV internals/);
+});
+
+test("POST /create-job stores metadata for 24 hours without storing the prompt", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = turnstileSuccess;
+  const kv = memoryKV();
+  const prompt = "A private prompt that must not be stored";
+  try {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, sessionId: validSessionId, turnstileToken: "fresh-token" })
+    }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
+    const data = await response.json();
+    assert.equal(response.status, 202);
+    assert.equal(data.ok, true);
+    assert.equal(data.job.status, "queued");
+    assert.equal(data.job.simulated, true);
+    assert.equal(data.job.exists, true);
+    assert.equal(data.job.generation, false);
+    assert.equal(data.job.persistent, true);
+    assert.equal(data.job.expiresInSeconds, 86400);
+    assert.equal(kv.values.get("job:" + data.job.id).options.expirationTtl, 86400);
+    assert.doesNotMatch([...kv.values.values()][0].value, /private prompt/);
+    assert.doesNotMatch(JSON.stringify(data.job), /private prompt/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST /create-job fails closed without a fresh Turnstile token or secret", async () => {
+  const kv = memoryKV();
+  for (const env of [
+    { JOBS_KV: kv },
+    { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv }
+  ]) {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: env.TURNSTILE_SECRET_KEY ? "" : "token" })
+    }, env);
+    assert.equal(response.status, env.TURNSTILE_SECRET_KEY ? 403 : 500);
+  }
+  assert.equal(kv.values.size, 0);
+});
+
+test("POST /create-job does not write KV when Turnstile verification fails", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: false }), { status: 200 });
+  const kv = memoryKV();
+  try {
+    const response = await call("/create-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "invalid-token" })
+    }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
+    assert.equal(response.status, 403);
+    assert.equal(kv.values.size, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST /create-job handles missing KV binding and KV write failure", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = turnstileSuccess;
+  try {
+    const options = {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
+    };
+    const missing = await call("/create-job", options, { TURNSTILE_SECRET_KEY: "test-secret" });
+    assert.equal(missing.status, 503);
+    const failed = await call("/create-job", options, {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      JOBS_KV: { async put() { throw new Error("private KV failure"); } }
+    });
+    assert.equal(failed.status, 500);
+    assert.doesNotMatch(await failed.text(), /private KV failure/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("POST /create-job rejects invalid prompt and session before Turnstile", async () => {
+  let verificationCalls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { verificationCalls++; return turnstileSuccess(); };
+  try {
+    for (const body of [
+      { prompt: " ", sessionId: validSessionId, turnstileToken: "token" },
+      { prompt: "x".repeat(1501), sessionId: validSessionId, turnstileToken: "token" },
+      { prompt: "Test", sessionId: "bad", turnstileToken: "token" },
+      { prompt: 42, sessionId: validSessionId, turnstileToken: "token" }
+    ]) {
+      const response = await call("/create-job", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: memoryKV() });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(verificationCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("OPTIONS preflight remains available", async () => {
