@@ -58,8 +58,13 @@ test("POST /create-job returns a simulated UUID v4 without generating video", as
     data.job.id,
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
   );
-  assert.equal(data.job.status, "queued");
+  assert.equal(data.job.status, "not-tracked");
+  assert.equal(data.job.simulated, true);
+  assert.equal(data.job.exists, false);
   assert.equal(data.job.generation, false);
+  assert.equal(data.job.persistent, false);
+  assert.match(data.job.message, /no job record was stored or tracked/i);
+  assert.match(data.job.message, /no video was generated/i);
 });
 
 test("POST /create-job rejects an empty prompt", async () => {
