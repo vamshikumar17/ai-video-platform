@@ -178,13 +178,13 @@ test("POST /create-job rate limits after Turnstile and before KV writes", async 
   try {
     const response = await call("/create-job", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.20" },
       body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "fresh-token" })
     }, {
       TURNSTILE_SECRET_KEY: "test-secret",
       AI_PLAN_LIMITER: { async limit({ key }) {
         limiterCalls++;
-        assert.equal(key, "create-job:" + validSessionId);
+        assert.equal(key, "create-job:ip:203.0.113.20");
         return { success: false };
       } },
       JOBS_KV: { async put() { kvWrites++; } }
