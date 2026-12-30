@@ -44,6 +44,11 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /simulatedJobRequestInProgress = true/);
   assert.match(html, /simulatedJobRequestInProgress = false/);
   assert.match(html, /let simulatedJobRequestInProgress = false/);
+  assert.match(html, /function onTurnstileExpired\(\)/);
+  assert.match(html, /Security check expired\. Complete it again to save the simulated job record\./);
+  assert.match(html, /Security check expired\. Complete it again to continue request validation\./);
+  assert.match(html, /pendingSimulatedJobPrompt && statusText/);
+  assert.match(html, /validationWaitingForToken && statusText/);
   assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
   assert.match(html, /The AI service returned an invalid response/);
   assert.match(html, /The job service returned an invalid response/);
