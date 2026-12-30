@@ -594,7 +594,7 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 statusData.job?.generation !== false
             ) {
                 throw new Error(
-                    statusData.error || "The saved job could not be confirmed."
+                    statusData?.error || "The saved job could not be confirmed."
                 );
             }
 
