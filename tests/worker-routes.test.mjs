@@ -459,6 +459,20 @@ test("Simulated job creation rejects prompts longer than 1500 characters", async
 });
 
 
+test("GET /health reports AI binding configuration without claiming live connectivity", async () => {
+  const configured = await call("/health", {}, { AI: {} });
+  const configuredData = await configured.json();
+  assert.equal(configuredData.ok, true);
+  assert.equal(configuredData.aiBindingConfigured, true);
+  assert.equal(configuredData.aiConnectivityVerified, false);
+  assert.equal("ai" in configuredData, false);
+
+  const missing = await call("/health", {}, {});
+  const missingData = await missing.json();
+  assert.equal(missingData.aiBindingConfigured, false);
+  assert.equal(missingData.aiConnectivityVerified, false);
+});
+
 test("CORS allows only the published GitHub Pages origin", async () => {
   const allowed = await call("/health", { headers: { Origin: "https://vamshikumar17.github.io" } });
   assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://vamshikumar17.github.io");
