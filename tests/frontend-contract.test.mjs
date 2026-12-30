@@ -27,7 +27,12 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /persistent !== true/);
   assert.match(html, /Metadata expires in 24 hours/);
   assert.match(html, /No video generated\. No credits used\./);
-  assert.doesNotMatch(html, /\/job-status\?id=/);
+  assert.match(html, /\/job-status\?id=/);
+  assert.match(html, /encodeURIComponent\(data\.job\.id\)/);
+  assert.match(html, /new AbortController\(\)/);
+  assert.match(html, /controller\.abort\(\)/);
+  assert.match(html, /Verified status:/);
+  assert.doesNotMatch(html, /setInterval\(/);
 });
 
 test("frontend footer uses valid semantic markup", () => {
