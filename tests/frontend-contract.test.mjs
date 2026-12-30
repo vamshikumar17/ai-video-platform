@@ -28,6 +28,12 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /Metadata expires in 24 hours/);
   assert.match(html, /No video generated\. No credits used\./);
   assert.match(html, /Selected \(preview only; not uploaded or analyzed\)/);
+  assert.match(html, /accept="image\/jpeg,image\/png,image\/webp,image\/gif"/);
+  assert.match(html, /const maxImageBytes = 10 \* 1024 \* 1024/);
+  assert.match(html, /allowedImageTypes\.includes\(file\.type\)/);
+  assert.match(html, /URL\.revokeObjectURL\(imagePreviewObjectUrl\)/);
+  assert.match(html, /function clearImagePreview\(\)/);
+  assert.match(html, /Please choose a JPG, PNG, WEBP, or GIF image up to 10 MB/);
   assert.match(html, /\/job-status\?id=/);
   assert.match(html, /encodeURIComponent\(data\.job\.id\)/);
   assert.match(html, /new AbortController\(\)/);
