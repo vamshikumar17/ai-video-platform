@@ -27,6 +27,7 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /persistent !== true/);
   assert.match(html, /Metadata expires in 24 hours/);
   assert.match(html, /No video generated\. No credits used\./);
+  assert.match(html, /Selected \(preview only; not uploaded or analyzed\)/);
   assert.match(html, /\/job-status\?id=/);
   assert.match(html, /encodeURIComponent\(data\.job\.id\)/);
   assert.match(html, /new AbortController\(\)/);
