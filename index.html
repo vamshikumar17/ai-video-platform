@@ -477,9 +477,17 @@ document.getElementById("createVideoButton").style.display = "none";
             turnstileToken: turnstileResponse
         })
     })
-    .then(response => response.json())
+    .then(async response => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || typeof data !== "object") {
+            throw new Error(
+                data?.error || "The AI service returned an invalid response. Please try again."
+            );
+        }
+        return data;
+    })
     .then(data => {
-        if (data.ok) {
+        if (data.ok === true) {
     statusTitle.textContent = "AI Production Plan Ready ✨";
     statusText.textContent = "Your AI director has prepared the video plan.";
 
@@ -539,10 +547,18 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 }
             );
 
-            const data = await response.json();
+            const data = await response.json().catch(() => null);
 
-            if (!response.ok || !data.ok || !data.job?.id || data.job.persistent !== true) {
-                throw new Error(data.error || "Could not save simulated job metadata.");
+            if (
+                !response.ok ||
+                !data ||
+                data.ok !== true ||
+                !data.job?.id ||
+                data.job.persistent !== true
+            ) {
+                throw new Error(
+                    data?.error || "The job service returned an invalid response. Could not confirm job creation."
+                );
             }
 
             savedJobId = data.job.id;
@@ -565,10 +581,11 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 clearTimeout(timeoutId);
             }
 
-            const statusData = await statusResponse.json();
+            const statusData = await statusResponse.json().catch(() => null);
             if (
                 !statusResponse.ok ||
-                !statusData.ok ||
+                !statusData ||
+                statusData.ok !== true ||
                 statusData.job?.id !== data.job.id ||
                 statusData.job?.simulated !== true ||
                 statusData.job?.generation !== false
