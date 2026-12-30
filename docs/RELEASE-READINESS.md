@@ -1,0 +1,47 @@
+# Release readiness checklist
+
+Project: AI Video Studio / AI Video Platform  
+Worker: `old-mountain-daf9`  
+Frontend: GitHub Pages  
+Target release date: 2027-01-11
+
+This checklist is a release gate. A checked item must have evidence; do not mark an item complete based only on source-code inspection.
+
+## Verified in development
+
+- [x] Worker module syntax check passes in GitHub Actions.
+- [x] Dependency-free Worker route tests pass in GitHub Actions.
+- [x] Frontend inline JavaScript syntax and contract tests pass in GitHub Actions.
+- [x] Wrangler configuration contract test confirms `AI`, `JOBS_KV`, and `AI_PLAN_LIMITER`.
+- [x] Rate limiter configuration is 10 requests per 60 seconds.
+- [x] Worker source keeps actual video generation disabled.
+- [x] Worker source keeps Magic Hour generation disabled.
+- [x] Public `/health` endpoint returned healthy in a read-only check.
+- [x] Public `/video-model-test` reported model ready with generation disabled.
+
+## Required before release
+
+- [ ] Confirm Cloudflare Production bindings in dashboard: `AI`, `JOBS_KV`, and `AI_PLAN_LIMITER`.
+- [ ] Confirm Cloudflare secret names are present without exposing secret values; verify Turnstile secret and any required provider secret privately.
+- [ ] Browser-test GitHub Pages origin against Worker CORS and Turnstile hostname validation.
+- [ ] Run a controlled real Turnstile + `/generate` integration test, with user approval and awareness that Workers AI usage may consume included usage/credits.
+- [ ] Run a controlled `/create-job` + `/job-status` test to verify KV persistence and read-after-write behavior.
+- [ ] Verify rate-limit enforcement in a controlled test without generating excessive requests.
+- [ ] Confirm GitHub Pages publishing source, deployment workflow/settings, and rollback procedure.
+- [ ] Review the final diff from `main`; ensure Wrangler bindings are retained in the release configuration.
+- [ ] Confirm production rollback steps and capture the currently deployed Worker version.
+- [ ] Obtain explicit release approval before merging to `main` or deploying production.
+
+## Explicitly out of scope until separately approved
+
+- [ ] Enabling actual video generation.
+- [ ] Enabling Magic Hour generation or spending provider credits.
+- [ ] Production deployment or merge to `main`.
+
+## Evidence and limitations
+
+Automated tests use mocked request, Turnstile, KV, and rate-limiter behavior. They do not prove live provider integration, dashboard secrets, production browser behavior, or load capacity. Public health checks are read-only and do not prove every binding is active. Keep these distinctions in release notes.
+
+## Release rule
+
+Do not release while any required item above is unchecked. Do not expose API keys, Turnstile secrets, account identifiers, or private credentials in screenshots, commits, logs, or chat.
