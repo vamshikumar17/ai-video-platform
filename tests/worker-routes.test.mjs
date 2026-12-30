@@ -170,11 +170,16 @@ test("POST /create-job handles missing KV binding and KV write failure", async (
   }
 });
 
-test("POST /create-job rate limits after Turnstile and before KV writes", async () => {
+test("POST /create-job rate limits before Turnstile and KV writes", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = turnstileSuccess;
   let limiterCalls = 0;
+  let verificationCalls = 0;
   let kvWrites = 0;
+  globalThis.fetch = async (...args) => {
+    verificationCalls++;
+    return turnstileSuccess(...args);
+  };
   try {
     const response = await call("/create-job", {
       method: "POST",
@@ -192,6 +197,7 @@ test("POST /create-job rate limits after Turnstile and before KV writes", async 
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("Retry-After"), "60");
     assert.equal(limiterCalls, 1);
+    assert.equal(verificationCalls, 0);
     assert.equal(kvWrites, 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -222,9 +228,13 @@ test("POST /create-job keys its limiter by Cloudflare client IP when available",
   }
 });
 
-test("POST /create-job fails closed when the native limiter is unavailable", async () => {
+test("POST /create-job fails closed when the native limiter is unavailable before Turnstile", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = turnstileSuccess;
+  let verificationCalls = 0;
+  globalThis.fetch = async (...args) => {
+    verificationCalls++;
+    return turnstileSuccess(...args);
+  };
   let kvWrites = 0;
   try {
     const response = await call("/create-job", {
@@ -236,6 +246,7 @@ test("POST /create-job fails closed when the native limiter is unavailable", asy
       JOBS_KV: { async put() { kvWrites++; } }
     });
     assert.equal(response.status, 503);
+    assert.equal(verificationCalls, 0);
     assert.equal(kvWrites, 0);
   } finally {
     globalThis.fetch = originalFetch;
