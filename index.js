@@ -970,30 +970,13 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        // Apply the native limiter before the external Turnstile verification
-        // so already-limited clients do not consume verification requests.
-        // This uses a separate key namespace from the AI-plan route.
+        // Confirm the limiter binding exists before external verification.
+        // Apply the actual quota only after Turnstile succeeds so unverified
+        // callers cannot exhaust a shared customer's allowance.
         if (!env.AI_PLAN_LIMITER) {
           return new Response(
             JSON.stringify({ ok: false, error: "Job creation is temporarily unavailable." }),
             { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
-          );
-        }
-
-        // Prefer Cloudflare's edge-provided client IP so changing a
-        // browser-generated session ID cannot trivially reset this limit.
-        // Fall back to the validated session ID in local/test environments.
-        const clientIp = request.headers.get("CF-Connecting-IP");
-        const jobRateLimitKey = clientIp
-          ? `create-job:ip:${clientIp}`
-          : `create-job:session:${sessionId}`;
-        const jobRateLimit = await env.AI_PLAN_LIMITER.limit({
-          key: jobRateLimitKey
-        });
-        if (!jobRateLimit.success) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Too many job requests. Please wait a minute before trying again." }),
-            { status: 429, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", ...corsHeaders } }
           );
         }
 
@@ -1002,6 +985,18 @@ Keep the answer practical for a future video-generation engine.
           return new Response(
             JSON.stringify({ ok: false, error: "Security verification failed. Please complete the check again." }),
             { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
+          );
+        }
+
+        // Use the validated session ID rather than IP addresses, which can
+        // be shared by many legitimate users on mobile networks or proxies.
+        const jobRateLimit = await env.AI_PLAN_LIMITER.limit({
+          key: `create-job:session:${sessionId}`
+        });
+        if (!jobRateLimit.success) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Too many job requests. Please wait a minute before trying again." }),
+            { status: 429, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", ...corsHeaders } }
           );
         }
 
