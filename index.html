@@ -772,12 +772,12 @@ if (!turnstileToken) {
         const result = await response.json().catch(() => null);
 
         if (!response.ok || !result || result.ok !== true) {
-    const errorDetails = Array.isArray(result.errorCodes)
+    const errorDetails = Array.isArray(result?.errorCodes)
         ? "\nError codes: " + result.errorCodes.join(", ")
         : "";
 
     alert(
-        (result.error || "Validation failed. Please try again.") +
+        (result?.error || "Validation failed. Please try again.") +
         errorDetails
     );
     return;
