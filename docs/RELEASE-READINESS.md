@@ -19,6 +19,12 @@ This checklist is a release gate. A checked item must have evidence; do not mark
 - [x] Public `/health` endpoint returned healthy in a read-only check.
 - [x] Public `/video-model-test` reported model ready with generation disabled.
 
+## Known rate-limit limitation
+
+The simulated job endpoint currently keys its native rate limiter by a validated client-generated session UUID. This avoids unfairly grouping users behind shared mobile-network or proxy IP addresses, but a caller can create new UUIDs and obtain additional session buckets. Turnstile verification is an additional abuse barrier, not proof of a unique person or device.
+
+Do not describe this as a strict per-user or per-device quota. Before public launch, decide whether the product needs an additional abuse-control layer. Any IP-based or fingerprint-based control must be reviewed for shared-network fairness, privacy, retention, and operational cost, then tested separately. Do not add it blindly.
+
 ## Required before release
 
 - [ ] Confirm Cloudflare Production bindings in dashboard: `AI`, `JOBS_KV`, and `AI_PLAN_LIMITER`.
