@@ -412,7 +412,7 @@
     }
 
     function generateVideo() {
-    if (aiPlanRequestInProgress) return;
+    if (aiPlanRequestInProgress || pendingSimulatedJobPrompt || simulatedJobRequestInProgress) return;
 
     const prompt = document
         .getElementById("prompt")
@@ -527,6 +527,8 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
     }
 
     async function createSimulatedJob(prompt, turnstileToken) {
+        if (simulatedJobRequestInProgress) return;
+        simulatedJobRequestInProgress = true;
         const statusText = document.getElementById("statusText");
 
         let savedJobId = null;
@@ -614,6 +616,7 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 console.error("Simulated job creation failed:", error);
             }
         } finally {
+            simulatedJobRequestInProgress = false;
             turnstileTokenValue = "";
             if (typeof turnstile !== "undefined") {
                 turnstile.reset();
@@ -640,6 +643,7 @@ function handleImage(event) {
 let turnstileTokenValue = "";
 let validationWaitingForToken = false;
 let pendingSimulatedJobPrompt = "";
+let simulatedJobRequestInProgress = false;
 
 function onTurnstileSuccess(token) {
     turnstileTokenValue = token;
