@@ -663,7 +663,16 @@ function onTurnstileSuccess(token) {
 
 function onTurnstileExpired() {
     turnstileTokenValue = "";
+
+    const statusText = document.getElementById("statusText");
+    if (pendingSimulatedJobPrompt && statusText) {
+        statusText.textContent =
+            "Security check expired. Complete it again to save the simulated job record.";
+    } else if (validationWaitingForToken && statusText) {
+        statusText.textContent =
+            "Security check expired. Complete it again to continue request validation.";
     }
+}
     function refreshTurnstileForValidation() {
     if (typeof turnstile === "undefined") {
         alert("Security verification is unavailable. Please refresh the page.");
