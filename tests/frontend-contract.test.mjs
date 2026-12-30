@@ -39,6 +39,10 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /let savedJobId = null/);
   assert.match(html, /if \(savedJobId\)/);
   assert.match(html, /Simulated job creation failed/);
+  assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
+  assert.match(html, /The AI service returned an invalid response/);
+  assert.match(html, /The job service returned an invalid response/);
+  assert.match(html, /statusData\.ok !== true/);
   assert.doesNotMatch(html, /setInterval\(/);
 });
 
