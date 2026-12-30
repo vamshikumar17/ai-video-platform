@@ -521,6 +521,8 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
     async function createSimulatedJob(prompt, turnstileToken) {
         const statusText = document.getElementById("statusText");
 
+        let savedJobId = null;
+
         try {
             statusText.textContent = "Saving simulated job metadata...";
 
@@ -542,6 +544,8 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
             if (!response.ok || !data.ok || !data.job?.id || data.job.persistent !== true) {
                 throw new Error(data.error || "Could not save simulated job metadata.");
             }
+
+            savedJobId = data.job.id;
 
             statusText.textContent =
                 "Simulated job saved. Checking persisted status...";
@@ -580,11 +584,18 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
                 " | Metadata expires in 24 hours." +
                 " | No video generated. No credits used.";
         } catch (error) {
-            statusText.textContent =
-                "Simulated job was saved, but its status could not be verified. " +
-                "Job ID: " + data.job.id +
-                " | Check the status again later. No video generated. No credits used.";
-            console.error("Simulated job status verification failed:", error);
+            if (savedJobId) {
+                statusText.textContent =
+                    "Simulated job was saved, but its status could not be verified. " +
+                    "Job ID: " + savedJobId +
+                    " | Check the status again later. No video generated. No credits used.";
+                console.error("Simulated job status verification failed:", error);
+            } else {
+                statusText.textContent =
+                    "AI plan ready, but the simulated job record could not be saved: " +
+                    error.message;
+                console.error("Simulated job creation failed:", error);
+            }
         } finally {
             turnstileTokenValue = "";
             if (typeof turnstile !== "undefined") {
