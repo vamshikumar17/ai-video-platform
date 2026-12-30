@@ -49,6 +49,15 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /Security check expired\. Complete it again to continue request validation\./);
   assert.match(html, /pendingSimulatedJobPrompt && statusText/);
   assert.match(html, /validationWaitingForToken && statusText/);
+  assert.match(html, /data-error-callback="onTurnstileError"/);
+  assert.match(html, /function onTurnstileError\(\)/);
+  assert.match(html, /Security verification encountered an error/);
+  assert.match(html, /let validationRequestInProgress = false/);
+  assert.match(html, /if \(validationRequestInProgress\) return/);
+  assert.match(html, /validationRequestInProgress = true/);
+  assert.match(html, /validationRequestInProgress = false/);
+  assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
+  assert.match(html, /result\.ok !== true/);
   assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
   assert.match(html, /The AI service returned an invalid response/);
   assert.match(html, /The job service returned an invalid response/);
