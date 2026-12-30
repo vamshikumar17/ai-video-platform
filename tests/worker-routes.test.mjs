@@ -79,6 +79,28 @@ test("GET /job-status rejects malformed stored records", async () => {
   assert.match((await response.json()).error, /invalid/i);
 });
 
+test("GET /job-status never exposes unexpected fields from stored records", async () => {
+  const kv = memoryKV();
+  const job = {
+    version: 1, id: validJobId, status: "queued", simulated: true,
+    exists: true, generation: false, persistent: true,
+    createdAt: new Date().toISOString(), expiresInSeconds: 86400,
+    message: "Simulated job metadata was saved. No video was generated and no credits were used.",
+    prompt: "legacy private prompt",
+    internalNotes: "private internal data"
+  };
+  await kv.put("job:" + validJobId, JSON.stringify(job), { expirationTtl: 86400 });
+  const response = await call("/job-status?id=" + validJobId, {}, { JOBS_KV: kv });
+  const text = await response.text();
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(text, /legacy private prompt|private internal data/);
+  const data = JSON.parse(text);
+  assert.deepEqual(Object.keys(data.job).sort(), [
+    "createdAt", "exists", "expiresInSeconds", "generation", "id",
+    "message", "persistent", "simulated", "status", "version"
+  ].sort());
+});
+
 test("GET /job-status handles KV read failures without leaking details", async () => {
   const response = await call("/job-status?id=" + validJobId, {}, {
     JOBS_KV: { async get() { throw new Error("private KV internals"); } }
