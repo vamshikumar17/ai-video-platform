@@ -140,7 +140,11 @@ test("POST /create-job does not write KV when Turnstile verification fails", asy
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "Test", sessionId: validSessionId, turnstileToken: "invalid-token" })
-    }, { TURNSTILE_SECRET_KEY: "test-secret", JOBS_KV: kv });
+    }, {
+      TURNSTILE_SECRET_KEY: "test-secret",
+      AI_PLAN_LIMITER: { async limit() { return { success: true }; } },
+      JOBS_KV: kv
+    });
     assert.equal(response.status, 403);
     assert.equal(kv.values.size, 0);
   } finally {
