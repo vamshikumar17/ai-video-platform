@@ -970,16 +970,9 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
-        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
-        if (!verified) {
-          return new Response(
-            JSON.stringify({ ok: false, error: "Security verification failed. Please complete the check again." }),
-            { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
-          );
-        }
-
-        // Reuse the existing native limiter with a separate key namespace.
-        // This does not consume the AI-plan route's per-session counter.
+        // Apply the native limiter before the external Turnstile verification
+        // so already-limited clients do not consume verification requests.
+        // This uses a separate key namespace from the AI-plan route.
         if (!env.AI_PLAN_LIMITER) {
           return new Response(
             JSON.stringify({ ok: false, error: "Job creation is temporarily unavailable." }),
@@ -1001,6 +994,14 @@ Keep the answer practical for a future video-generation engine.
           return new Response(
             JSON.stringify({ ok: false, error: "Too many job requests. Please wait a minute before trying again." }),
             { status: 429, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", ...corsHeaders } }
+          );
+        }
+
+        const verified = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY);
+        if (!verified) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Security verification failed. Please complete the check again." }),
+            { status: 403, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
           );
         }
 
