@@ -1,5 +1,3 @@
-  assert.match(html, /result\?\.errorCodes/);
-  assert.match(html, /result\?\.error \|\|/);
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -66,6 +64,8 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /validationRequestInProgress = false/);
   assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
   assert.match(html, /result\.ok !== true/);
+  assert.match(html, /result\?\.errorCodes/);
+  assert.match(html, /result\?\.error \|\|/);
   assert.match(html, /response\.json\(\)\.catch\(\(\) => null\)/);
   assert.match(html, /The AI service returned an invalid response/);
   assert.match(html, /The job service returned an invalid response/);
