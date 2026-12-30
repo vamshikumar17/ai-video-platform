@@ -544,8 +544,39 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
             }
 
             statusText.textContent =
-                "Simulated Job ID: " + data.job.id +
-                " | Saved status: " + data.job.status +
+                "Simulated job saved. Checking persisted status...";
+
+            // Make one read-after-write request. Simulated jobs remain queued,
+            // so continuous polling would add requests without useful updates.
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 8000);
+            let statusResponse;
+            try {
+                statusResponse = await fetch(
+                    "https://old-mountain-daf9.vamshikumar685.workers.dev/job-status?id=" +
+                        encodeURIComponent(data.job.id),
+                    { method: "GET", cache: "no-store", signal: controller.signal }
+                );
+            } finally {
+                clearTimeout(timeoutId);
+            }
+
+            const statusData = await statusResponse.json();
+            if (
+                !statusResponse.ok ||
+                !statusData.ok ||
+                statusData.job?.id !== data.job.id ||
+                statusData.job?.simulated !== true ||
+                statusData.job?.generation !== false
+            ) {
+                throw new Error(
+                    statusData.error || "The saved job could not be confirmed."
+                );
+            }
+
+            statusText.textContent =
+                "Simulated Job ID: " + statusData.job.id +
+                " | Verified status: " + statusData.job.status +
                 " | Metadata expires in 24 hours." +
                 " | No video generated. No credits used.";
         } catch (error) {
