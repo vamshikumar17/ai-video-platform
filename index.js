@@ -1095,8 +1095,24 @@ Keep the answer practical for a future video-generation engine.
           );
         }
 
+        // Return an explicit allowlist rather than echoing the KV object.
+        // This prevents unexpected fields (including legacy prompt data) from
+        // being exposed if a stored record is modified or malformed.
+        const publicJob = {
+          version: job.version,
+          id: job.id,
+          status: job.status,
+          simulated: job.simulated,
+          exists: job.exists,
+          generation: job.generation,
+          persistent: job.persistent,
+          createdAt: job.createdAt,
+          expiresInSeconds: job.expiresInSeconds,
+          message: job.message
+        };
+
         return new Response(
-          JSON.stringify({ ok: true, job }),
+          JSON.stringify({ ok: true, job: publicJob }),
           { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders } }
         );
       } catch {
