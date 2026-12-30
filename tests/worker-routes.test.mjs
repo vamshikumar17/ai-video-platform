@@ -174,7 +174,7 @@ test("POST /create-job handles missing KV binding and KV write failure", async (
   }
 });
 
-test("POST /create-job rate limits before Turnstile and KV writes", async () => {
+test("POST /create-job rate limits after Turnstile and before KV writes", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = turnstileSuccess;
   let limiterCalls = 0;
@@ -201,14 +201,14 @@ test("POST /create-job rate limits before Turnstile and KV writes", async () => 
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("Retry-After"), "60");
     assert.equal(limiterCalls, 1);
-    assert.equal(verificationCalls, 0);
+    assert.equal(verificationCalls, 1);
     assert.equal(kvWrites, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("POST /create-job keys its limiter by Cloudflare client IP when available", async () => {
+test("POST /create-job keys its limiter by validated session rather than shared IP", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = turnstileSuccess;
   let observedKey = "";
@@ -226,7 +226,7 @@ test("POST /create-job keys its limiter by Cloudflare client IP when available",
       JOBS_KV: memoryKV()
     });
     assert.equal(response.status, 202);
-    assert.equal(observedKey, "create-job:ip:203.0.113.10");
+    assert.equal(observedKey, "create-job:session:" + validSessionId);
   } finally {
     globalThis.fetch = originalFetch;
   }
