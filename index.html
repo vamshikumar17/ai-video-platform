@@ -226,7 +226,7 @@
 <input
     type="file"
     id="imageInput"
-    accept="image/*"
+    accept="image/jpeg,image/png,image/webp,image/gif"
     style="display: none;"
     onchange="handleImage(event)"
 >
@@ -625,20 +625,44 @@ statusText.textContent = data.error || "We couldn't prepare your AI production p
         }
     }
 
+let imagePreviewObjectUrl = "";
+
 function addImage() {
     document.getElementById("imageInput").click();
 }
 
+function clearImagePreview() {
+    const preview = document.getElementById("imagePreview");
+    if (imagePreviewObjectUrl) {
+        URL.revokeObjectURL(imagePreviewObjectUrl);
+        imagePreviewObjectUrl = "";
+    }
+    preview.removeAttribute("src");
+    preview.style.display = "none";
+}
+
 function handleImage(event) {
-    const file = event.target.files[0];
+    const file = event.target.files && event.target.files[0];
+    const preview = document.getElementById("imagePreview");
 
     if (!file) {
+        clearImagePreview();
         return;
     }
 
-    const preview = document.getElementById("imagePreview");
+    const allowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const maxImageBytes = 10 * 1024 * 1024;
 
-    preview.src = URL.createObjectURL(file);
+    if (!allowedImageTypes.includes(file.type) || file.size > maxImageBytes) {
+        event.target.value = "";
+        clearImagePreview();
+        alert("Please choose a JPG, PNG, WEBP, or GIF image up to 10 MB.");
+        return;
+    }
+
+    clearImagePreview();
+    imagePreviewObjectUrl = URL.createObjectURL(file);
+    preview.src = imagePreviewObjectUrl;
     preview.style.display = "block";
 }
 let turnstileTokenValue = "";
