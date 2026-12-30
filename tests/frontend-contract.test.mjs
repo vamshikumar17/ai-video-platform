@@ -35,6 +35,9 @@ test("frontend refreshes Turnstile before creating a persistent simulated job", 
   assert.match(html, /Simulated job was saved, but its status could not be verified/);
   assert.match(html, /Job ID: " \+ data\.job\.id/);
   assert.match(html, /Simulated job status verification failed/);
+  assert.match(html, /let savedJobId = null/);
+  assert.match(html, /if \(savedJobId\)/);
+  assert.match(html, /Simulated job creation failed/);
   assert.doesNotMatch(html, /setInterval\(/);
 });
 
