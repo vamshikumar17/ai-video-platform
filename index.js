@@ -432,8 +432,8 @@ ${sound}
 Duration:
 ${duration} seconds
 
-Image provided:
-${hasImage ? "Yes" : "No"}
+Image selection:
+${hasImage ? "A local preview is selected, but its image data has NOT been uploaded or analyzed. Do not infer or describe image contents. Treat it only as a future visual reference." : "No image selected."}
 
 Return:
 1. Video concept
