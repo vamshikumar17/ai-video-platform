@@ -539,7 +539,14 @@ Keep the answer practical for a future video-generation engine.
           );
         }
         const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
         const token = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
+
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+          return new Response(JSON.stringify({ ok: false, error: "Please refresh the page and try again." }), {
+            status: 400, headers: { "Content-Type": "application/json", ...corsHeaders }
+          });
+        }
 
         if (!token) {
           return new Response(
@@ -579,6 +586,18 @@ Keep the answer practical for a future video-generation engine.
             JSON.stringify({ ok: false, error: "Security verification failed." }),
             { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
+        }
+
+        if (!env.AI_PLAN_LIMITER) {
+          return new Response(JSON.stringify({ ok: false, error: "The validation service is temporarily unavailable. Please try again later." }), {
+            status: 503, headers: { "Content-Type": "application/json", ...corsHeaders }
+          });
+        }
+        const validationRateLimit = await env.AI_PLAN_LIMITER.limit({ key: `create-video-check:session:${sessionId}` });
+        if (!validationRateLimit.success) {
+          return new Response(JSON.stringify({ ok: false, error: "Too many validation requests. Please wait a minute before trying again." }), {
+            status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60", ...corsHeaders }
+          });
         }
 
         return new Response(
@@ -747,9 +766,7 @@ Keep the answer practical for a future video-generation engine.
           return new Response(
             JSON.stringify({
               ok: false,
-              error:
-                "Magic Hour video request failed.",
-              magicHour: result
+              error: "Magic Hour video request failed."
             }),
             {
               status: magicHourResponse.status,
